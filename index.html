@@ -76,6 +76,9 @@ label{display:grid;gap:5px;font-size:14px;color:var(--mute);font-weight:500}
 .card h3 small{font:500 13px Inter,sans-serif;color:var(--mute)}
 .cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
 .cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.stboxes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stbox{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;cursor:pointer;text-align:left;border-left:5px solid var(--line)}.stbox span{font-size:14px;font-weight:600;color:var(--mute)}.stbox b{font-size:28px;line-height:1.1;margin-top:auto}.stbox.ok{border-left-color:var(--ok)}.stbox.warn{border-left-color:var(--warn)}.stbox.info{border-left-color:var(--brand2)}.stbox.on{outline:2px solid var(--brand2);background:var(--soft)}.stbox:hover{border-color:var(--brand2)}
+.pill.info{background:var(--soft);color:var(--brand2)}.os-din{margin-top:2px}
 .cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 #topAct .btn.big{text-decoration:none;min-height:58px;padding:12px 26px;font-size:18px;border-radius:14px;justify-content:center}#topAct .btn.big svg{width:24px;height:24px}
 .fig{position:relative;min-height:240px}
@@ -211,6 +214,7 @@ details[open] summary{margin-bottom:10px}
 }
 @media(max-width:600px){
 .cols3,.cols2,.f2{grid-template-columns:1fr}
+.stboxes{gap:6px}.stbox{padding:9px 10px}.stbox span{font-size:12.5px}.stbox b{font-size:24px}
 #topAct:has(.big){width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px}#topAct .btn.big{min-height:64px;padding:10px;font-size:17px}
 .kpis.dia{grid-template-columns:1fr 1fr;gap:10px}.kpis.dia .kpi{padding:12px}.kpis.dia .fig-n{font-size:22px}
 .quick{grid-template-columns:1fr}
@@ -293,7 +297,9 @@ const VIEWS = [
   ['historico','Histórico','Tudo que foi lançado, alterado ou apagado (fica salvo na planilha)'],
   ['ajustes','Ajustes','Loja, dados e instalação']
 ];
-const OS_STATUS = ['Aberta','Em análise','Aguardando peça','Em reparo','Pronta'];
+const OS_STATUS = ['Aguardando peça','Em reparo','Pronta'];
+/* situações antigas ('Aberta', 'Em análise') viram 'Em reparo' */
+const normOS = o => { if (o && (o.status === 'Aberta' || o.status === 'Em análise')) o.status = 'Em reparo'; return o; };
 const PAGS = ['Pix','Dinheiro','Débito','Crédito'];
 const COLS = ['produtos','clientes','vendas','os','despesas','contas','apagar','config'];
 const PAGS_DESP = ['Pix','Boleto','Dinheiro','Débito','Crédito','Transferência'];
@@ -301,7 +307,7 @@ const PAGS_DESP = ['Pix','Boleto','Dinheiro','Débito','Crédito','Transferênci
 /* ---------- estado ---------- */
 const S = {produtos:[], clientes:[], vendas:[], os:[], despesas:[], contas:[], apagar:[], config:[]};
 let view = 'painel', demo = false;
-const ui = {q:{}, cat:'', vper:'mes', etipo:'todos', efil:'todos', dtipo:'Dia a dia', dq:'', rmes:0, osVer:'quadro', dtab:'pagar', pmes:0};
+const ui = {q:{}, osFil:'', cat:'', vper:'mes', etipo:'todos', efil:'todos', dtipo:'Dia a dia', dq:'', rmes:0, osVer:'quadro', dtab:'pagar', pmes:0};
 let cart = [];
 const pdv = {q:'', cat:'', cliente:'', pag:'Pix', desc:'', recebido:''};
 const cfg = () => Object.assign({id:'loja', nome:'Tech Knox', projetoMontagem:'Assistência Técnica'}, S.config.find(c => c.id === 'loja') || {});
@@ -317,7 +323,7 @@ const clean = o => JSON.parse(JSON.stringify(o));
 let fila = [], meta = {url: '', chave: '', desde: 0, ultimoOk: 0};
 let tSalvar = null;
 function salvarLocal() { clearTimeout(tSalvar); tSalvar = setTimeout(() => { if (demo) return; IDB.set('S', clean(S)).catch(() => toast('Não consegui salvar neste aparelho. Libere espaço.')); IDB.set('fila', fila); IDB.set('meta', meta); }, 300); }
-function upsertMem(col, obj) { const a = S[col]; const i = a.findIndex(x => x.id === obj.id); if (i >= 0) a[i] = obj; else a.push(obj); }
+function upsertMem(col, obj) { if (col === 'os') normOS(obj); const a = S[col]; const i = a.findIndex(x => x.id === obj.id); if (i >= 0) a[i] = obj; else a.push(obj); }
 /* cada alteração leva um código único (mid): se o envio repetir (internet caiu no meio), o servidor ignora a cópia */
 function enfileirar(m) { m.mid = m.mid || uid() + uid(); fila.push(m); salvarLocal(); syncLogo(); }
 async function put(col, obj) {
@@ -701,15 +707,31 @@ R.vendas = () => {
   '</tbody></table></div>';
 };
 
-/* Ordens de serviço */
+/* Ordens de serviço: 3 caixas com a contagem (filtram a lista) + lista em linhas */
 R.os = () => {
   const q = semAcento((ui.q.os || '').toLowerCase());
   const f = o => !q || semAcento((o.num + ' ' + o.clienteNome + ' ' + o.aparelho + ' ' + o.defeito).toLowerCase()).includes(q);
   const ativas = S.os.filter(o => OS_STATUS.includes(o.status) && f(o));
   const entregues = S.os.filter(o => (o.status === 'Entregue' || o.status === 'Cancelada') && f(o)).sort((a, b) => (b.entregueEm || b.data) - (a.entregueEm || a.data)).slice(0, 30);
-  const ticket = o => { const at = o.prazo && o.prazo < hoje0() && o.status !== 'Pronta'; const fone = foneBR(o.tel); return '<div class="ticket" role="button" tabindex="0" data-act="os-abrir" data-id="' + esc(o.id) + '"><span class="s">#' + o.num + ' · ' + fdata(o.data) + '</span><span class="t">' + esc(o.aparelho) + '</span><span class="s">' + esc(o.clienteNome) + ' · ' + esc(o.defeito) + '</span><span class="f"><b class="mono">' + (num(o.valor) ? brl(o.valor) : '<span class="muted">a orçar</span>') + '</b>' + (o.prazo ? '<span class="pill ' + (at ? 'bad' : '') + '">' + (at ? 'atrasada ' : 'até ') + new Date(o.prazo).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + '</span>' : '') + '</span>' + (num(o.adiantamento) ? '<span class="s">adiantou ' + brl(o.adiantamento) + ' · <b style="color:var(--warn)">falta ' + brl(Math.max(0, num(o.valor) - num(o.adiantamento))) + '</b></span>' : '') + (fone ? '<span class="acts">' + contatoBtns(o) + '</span>' : '') + '</div>'; };
+  const fil = OS_STATUS.includes(ui.osFil) ? ui.osFil : '';
+  const ordem = {'Pronta': 0, 'Em reparo': 1, 'Aguardando peça': 2};
+  const lista = ativas.filter(o => !fil || o.status === fil).sort((a, b) => ordem[a.status] - ordem[b.status] || (a.prazo || 9e15) - (b.prazo || 9e15));
+  const corSt = st => st === 'Pronta' ? 'ok' : st === 'Aguardando peça' ? 'warn' : 'info';
+  const caixa = st => { const n = ativas.filter(o => o.status === st).length; return '<button type="button" class="stbox ' + corSt(st) + (fil === st ? ' on' : '') + '" data-act="os-filtro" data-v="' + st + '" aria-pressed="' + (fil === st) + '"><span>' + st + '</span><b>' + n + '</b></button>'; };
+  const linha = o => {
+    const at = o.prazo && o.prazo < hoje0() && o.status !== 'Pronta', ad = num(o.adiantamento), v = num(o.valor);
+    const dinheiro = !v ? '<span class="muted">a orçar</span>' : ad ? brl(v) + ' · <span class="up">pago ' + brl(ad) + '</span> · <b style="color:var(--warn)">falta ' + brl(faltaOS(o)) + '</b>' : brl(v) + ' · <span class="muted">nada pago</span>';
+    return '<div class="li bk" data-act="os-abrir" data-id="' + esc(o.id) + '" style="cursor:pointer"><div>' +
+      '<div class="t">#' + o.num + ' · ' + esc(o.aparelho) + ' <span class="pill ' + corSt(o.status) + '">' + o.status + '</span>' + (at ? ' <span class="pill bad">atrasada</span>' : '') + '</div>' +
+      '<div class="s">' + esc(o.clienteNome) + (o.defeito ? ' · ' + esc(o.defeito) : '') + (o.prazo ? ' · até ' + new Date(o.prazo).toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}) : '') + '</div>' +
+      '<div class="s os-din">' + dinheiro + '</div></div>' +
+      '<span class="bk-acts">' + contatoBtns(o) + (o.status === 'Pronta' ? '<button type="button" class="btn-ent" data-act="os-entregue" data-id="' + esc(o.id) + '" title="Marcar como entregue e pago"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Entregue</button>' : '') + '</span></div>';
+  };
   return '<div class="toolbar"><input type="search" id="osQ" data-in="q.os" placeholder="Buscar por nº, cliente ou aparelho" value="' + esc(ui.q.os || '') + '"></div>' +
-  '<div class="board">' + OS_STATUS.map(st => { const l = ativas.filter(o => o.status === st).sort((a, b) => (a.prazo || 9e15) - (b.prazo || 9e15)); return '<section class="colk"><h4>' + st + ' <span class="pill">' + l.length + '</span></h4>' + (l.map(ticket).join('') || '<div class="empty" style="padding:8px">Vazio</div>') + '</section>'; }).join('') + '</div>' +
+  '<div class="stboxes">' + OS_STATUS.map(caixa).join('') + '</div>' +
+  '<div class="card"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + (fil ? fil : 'Na bancada') + ' <small>' + lista.length + ' OS</small>' + (fil ? '<button type="button" class="btn sm" style="margin-left:auto" data-act="os-filtro" data-v="">Ver todas</button>' : '') + '</h3><div class="list">' +
+    (lista.map(linha).join('') || '<div class="empty">' + (fil ? 'Nenhuma OS em "' + fil + '".' : 'Nenhuma OS na bancada.') + '</div>') +
+  '</div></div>' +
   '<h3 style="margin:22px 0 10px;font-size:18px">Entregues e canceladas</h3>' +
   '<div class="tbl-wrap"><table class="stack"><thead><tr><th>Nº</th><th>Aparelho</th><th>Cliente</th><th>Situação</th><th>Data</th><th class="n">Valor</th></tr></thead><tbody>' +
   (entregues.map(o => '<tr data-act="os-abrir" data-id="' + esc(o.id) + '" style="cursor:pointer"><td class="mono">#' + o.num + '</td><td>' + esc(o.aparelho) + '</td><td>' + esc(o.clienteNome) + '</td><td><span class="pill ' + (o.status === 'Entregue' ? 'ok' : 'bad') + '">' + o.status + '</span></td><td>' + fdata(o.entregueEm || o.data) + '</td><td class="n">' + brl(o.valor) + '</td></tr>').join('') || '<tr><td colspan="6" class="empty">Nenhuma OS finalizada ainda.</td></tr>') +
@@ -989,7 +1011,7 @@ function modalVenda(v) {
 }
 function modalOS(o) {
   const n = !o;
-  edit = o ? clean(o) : {id: uid(), num: nextNum('os', 1000), data: Date.now(), clienteId: '', clienteNome: '', tel: '', aparelho: '', defeito: '', senha: '', status: 'Aberta', valor: 0, prazo: hoje0() + 2 * DAY, obs: '', pecas: []};
+  edit = o ? clean(o) : {id: uid(), num: nextNum('os', 1000), data: Date.now(), clienteId: '', clienteNome: '', tel: '', aparelho: '', defeito: '', senha: '', status: 'Em reparo', valor: 0, prazo: hoje0() + 2 * DAY, obs: '', pecas: []};
   edit._orig = o ? clean(o.pecas || []) : [];
   edit._novo = n;
   desenharOS();
@@ -1156,7 +1178,7 @@ function exemplos() {
       vendas.push({id: 'ex-v' + nv, num: ++nv, data: D(d) - Math.floor(rnd() * 8) * 3600e3, itens: its, subtotal: sub, desconto: 0, total: sub, pagamento: PAGS[Math.floor(rnd() * 4)], clienteId: cl ? cl.id : '', clienteNome: cl ? cl.nome : '', status: d === 12 && j === 0 ? 'cancelada' : 'ok', demo: true});
     }
   }
-  const O = [['iPhone 11','Bateria viciando','Entregue',260,20,0,[[8,1]]],['Galaxy A32','Tela quebrada','Entregue',450,15,1,[[9,1]]],['Moto G60','Não carrega','Entregue',120,9,2,[[10,1]]],['iPhone XR','Face ID não funciona','Em análise',0,2,3,[]],['Galaxy A32','Tela com manchas','Aguardando peça',430,4,4,[]],['Redmi Note 11','Conector com mau contato','Em reparo',120,1,5,[[10,1]]],['iPhone 12','Troca de bateria','Pronta',290,3,0,[]],['Moto E7','Molhou, não liga','Aberta',0,0,1,[]]];
+  const O = [['iPhone 11','Bateria viciando','Entregue',260,20,0,[[8,1]]],['Galaxy A32','Tela quebrada','Entregue',450,15,1,[[9,1]]],['Moto G60','Não carrega','Entregue',120,9,2,[[10,1]]],['iPhone XR','Face ID não funciona','Aguardando peça',0,2,3,[]],['Galaxy A32','Tela com manchas','Aguardando peça',430,4,4,[]],['Redmi Note 11','Conector com mau contato','Em reparo',120,1,5,[[10,1]]],['iPhone 12','Troca de bateria','Pronta',290,3,0,[]],['Moto E7','Molhou, não liga','Em reparo',0,0,1,[]]];
   const os = O.map((o, i) => { const cl = clientes[o[5]]; const p = o[6].map(([pi, q]) => ({pid: produtos[pi].id, nome: produtos[pi].nome, qtd: q, custo: produtos[pi].custo, preco: produtos[pi].preco})); return {id: 'ex-o' + i, num: 1001 + i, data: D(o[4] + 2), clienteId: cl.id, clienteNome: cl.nome, tel: cl.tel, aparelho: o[0], defeito: o[1], senha: '', status: o[2], valor: o[3], pagamento: 'Pix', prazo: o[2] === 'Entregue' ? D(o[4]) : D(o[4] - 3), entregueEm: o[2] === 'Entregue' ? D(o[4]) : undefined, obs: '', pecas: p, demo: true}; });
   const pm = 'Assistência Técnica';
   const Dd = [['Compra do ponto (assistência técnica)',35000,'Ponto / Imóvel','Transferência',58,pm],['Reforma e pintura',3200,'Estrutura','Pix',55,pm],['Ar-condicionado',2500,'Estrutura','Pix',52,pm],['Balcão de vidro',1350,'Estrutura','Crédito',50,pm],['Impressora',1200,'Equipamentos','Crédito 10x',50,pm],['Microscópio para bancada',890,'Equipamentos','Pix',49,pm],['Estação de solda',480,'Equipamentos','Pix',49,pm],['Kit de ferramentas',210,'Ferramentas','Débito',48,pm],['Estoque inicial de capinhas e películas',1100,'Estoque','Pix',47,pm],['Sacolas e etiquetas',60,'Outros','Dinheiro',6,'Operação'],['Sabão em pó e produtos de limpeza',42.9,'Outros','Pix',2,'Operação']];
@@ -1226,6 +1248,7 @@ document.addEventListener('click', async e => {
       if (num(o.valor)) return modalEntrega(o, 'os-entregue-pag');
       return abrir(cab('Entregar OS #' + o.num) + '<p style="margin:0"><b>' + esc(o.aparelho) + '</b> · ' + esc(o.clienteNome) + '</p><p style="margin:0">Essa OS está sem valor. Abra a OS, coloque o valor e use "Finalizado e entregue".</p><div class="row"><button class="btn pri" data-act="os-abrir" data-id="' + esc(o.id) + '">Abrir OS</button></div>', true); }
     case 'os-entregue-pag': { const o = find('os'); if (!o) return; fechar(); await put('os', {...clean(o), status: 'Entregue', entregueEm: Date.now(), pagamento: el.dataset.v}); return toast('OS #' + o.num + ' entregue: ' + (num(o.adiantamento) ? 'recebido ' + brl(faltaOS(o)) + ' agora no ' + el.dataset.v + ' (total ' + brl(o.valor) + ')' : brl(o.valor) + ' no ' + el.dataset.v) + '.'); }
+    case 'os-filtro': ui.osFil = ui.osFil === el.dataset.v ? '' : el.dataset.v; return schedule();
     case 'os-final-pag': { if (!edit) return; edit.pagamento = el.dataset.v; edit._pagoOk = true; return salvarOS(true); }
     case 'os-voltar': return edit ? desenharOS() : fechar();
     case 'atualizar': {
@@ -1406,7 +1429,7 @@ async function iniciar() {
     const [s, f, m] = await Promise.all([IDB.get('S'), IDB.get('fila'), IDB.get('meta')]);
     if (m) Object.assign(meta, m);
     if (f) fila = f;
-    if (s && (meta.url || COLS.some(c => (s[c] || []).length))) { COLS.forEach(c => S[c] = s[c] || []); demo = false; }
+    if (s && (meta.url || COLS.some(c => (s[c] || []).length))) { COLS.forEach(c => S[c] = s[c] || []); S.os.forEach(normOS); demo = false; }
     else aplicarDemo();
   } catch (e) { aplicarDemo(); }
   atualizaSync(); schedule();
