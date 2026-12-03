@@ -403,7 +403,7 @@ const ehMontagem = d => d.projeto === cfg().projetoMontagem;
 function resultado(a, b) {
   let vendas = 0, servicos = 0, cmv = 0, pecas = 0, despesas = 0, nv = 0;
   for (const v of S.vendas) { if (v.status === 'cancelada' || v.data < a || v.data >= b) continue; vendas += v.total; nv++; cmv += v.itens.reduce((s, i) => s + (i.custo || 0) * i.qtd, 0); }
-  for (const o of S.os) { if (o.status !== 'Entregue' || !o.entregueEm || o.entregueEm < a || o.entregueEm >= b) continue; servicos += num(o.valor); pecas += (o.pecas || []).reduce((s, p) => s + (p.custo || 0) * p.qtd, 0); nv++; }
+  for (const o of S.os) { if (o.status !== 'Entregue' || !o.entregueEm || o.entregueEm < a || o.entregueEm >= b) continue; servicos += num(o.valor); pecas += (o.pecas || []).reduce((s, p) => s + (p.custo || 0) * p.qtd + num(p.frete), 0); nv++; }
   for (const d of S.despesas) { if (ehMontagem(d) || d.data < a || d.data >= b) continue; despesas += d.valor; }
   const receita = vendas + servicos;
   return {vendas, servicos, receita, cmv, pecas, bruto: receita - cmv - pecas, despesas, lucro: receita - cmv - pecas - despesas, atend: nv, ticket: nv ? receita / nv : 0};
@@ -870,7 +870,7 @@ function fornecedoresConhecidos() {
 }
 function desenharOS() {
   const o = edit;
-  const pecasCusto = o.pecas.reduce((s, p) => s + num(p.custo) * p.qtd, 0);
+  const pecasCusto = o.pecas.reduce((s, p) => s + num(p.custo) * p.qtd + num(p.frete), 0);
   const prazo = o.prazo ? dkey(o.prazo) : '';
   abrir(cab((o._novo ? 'Nova OS' : 'OS') + ' #' + o.num) + '<form class="grid" data-form="os">' +
     '<div class="f2"><label>Cliente<input name="clienteNome" list="cliList" required value="' + esc(o.clienteNome) + '"></label><label>Telefone<input name="tel" inputmode="tel" value="' + esc(o.tel || '') + '"></label></div><datalist id="cliList">' + S.clientes.map(c => '<option value="' + esc(c.nome) + '">').join('') + '</datalist>' +
@@ -878,11 +878,11 @@ function desenharOS() {
     '<label>Defeito relatado<input name="defeito" required value="' + esc(o.defeito) + '"></label>' +
     '<div class="f2"><label>Situação<select name="status">' + [...OS_STATUS, 'Entregue', 'Cancelada'].map(s => '<option ' + (s === o.status ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></label><label>Prazo<input name="prazo" type="date" value="' + prazo + '"></label></div>' +
     '<div class="f2"><label>Valor do serviço (R$)<input name="valor" inputmode="decimal" value="' + esc(String(o.valor || '').replace('.', ',')) + '"></label><label>Pagamento na entrega<select name="pagamento">' + PAGS.map(p => '<option ' + (p === o.pagamento ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
-    '<div class="card" style="padding:12px"><h3 style="font-size:16px">Peças usadas <small>custo ' + brl(pecasCusto) + ' · lucro do serviço ' + brl(num(o.valor) - pecasCusto) + '</small></h3><div class="list">' +
-      (o.pecas.map((p, k) => '<div class="li"><div><div class="t">' + p.qtd + '× ' + esc(p.nome) + '</div><div class="s">' + (p.pid ? 'do estoque · custo ' + brl(p.custo) : 'comprada' + (p.fornecedor ? ' de ' + esc(p.fornecedor) : '') + ' · custo ' + brl(p.custo)) + '</div></div><button type="button" class="btn sm dan" data-act="peca-del" data-k="' + k + '">Tirar</button></div>').join('') || '<div class="empty" style="padding:6px">Nenhuma peça.</div>') +
+    '<div class="card" style="padding:12px"><h3 style="font-size:16px">Peças usadas <small>custo com frete ' + brl(pecasCusto) + ' · lucro do serviço ' + brl(num(o.valor) - pecasCusto) + '</small></h3><div class="list">' +
+      (o.pecas.map((p, k) => '<div class="li"><div><div class="t">' + p.qtd + '× ' + esc(p.nome) + '</div><div class="s">' + (p.pid ? 'do estoque · custo ' + brl(p.custo) : 'comprada' + (p.fornecedor ? ' de ' + esc(p.fornecedor) : '') + ' · custo ' + brl(p.custo) + (num(p.frete) ? ' · frete ' + brl(p.frete) : '')) + '</div></div><button type="button" class="btn sm dan" data-act="peca-del" data-k="' + k + '">Tirar</button></div>').join('') || '<div class="empty" style="padding:6px">Nenhuma peça.</div>') +
       '</div><div class="row" style="margin-top:8px;flex-wrap:nowrap"><select id="pecaSel"><option value="">Escolher peça do estoque…</option>' + [...S.produtos].sort((a, b) => a.nome.localeCompare(b.nome)).map(p => '<option value="' + esc(p.id) + '">' + esc(p.nome) + ' (' + p.estoque + ')</option>').join('') + '</select><button type="button" class="btn sm" data-act="peca-add">Adicionar</button></div>' +
       '<div class="s muted" style="margin-top:10px">Ou peça comprada no fornecedor (não mexe no estoque):</div>' +
-      '<div class="row" style="margin-top:6px;flex-wrap:wrap" onkeydown="if(event.key===\'Enter\'){event.preventDefault();this.querySelector(\'button\').click()}"><input id="pfNome" placeholder="Peça (ex.: Tela iPhone 11)" style="flex:2 1 160px"><input id="pfCusto" inputmode="decimal" placeholder="Custo R$" style="flex:1 1 80px"><input id="pfForn" list="fornList" placeholder="Fornecedor" style="flex:1 1 120px"><button type="button" class="btn sm" data-act="peca-forn">Adicionar</button></div><datalist id="fornList">' + fornecedoresConhecidos().map(f => '<option value="' + esc(f) + '">').join('') + '</datalist></div>' +
+      '<div class="row" style="margin-top:6px;flex-wrap:wrap" onkeydown="if(event.key===\'Enter\'){event.preventDefault();this.querySelector(\'button\').click()}"><input id="pfNome" placeholder="Peça (ex.: Tela iPhone 11)" style="flex:2 1 160px"><input id="pfCusto" inputmode="decimal" placeholder="Custo R$" style="flex:1 1 80px"><input id="pfForn" list="fornList" placeholder="Fornecedor" style="flex:1 1 120px"><input id="pfFrete" inputmode="decimal" placeholder="Frete R$" title="Motoboy, táxi… (deixe vazio se não teve)" style="flex:1 1 150px"><button type="button" class="btn sm" data-act="peca-forn">Adicionar</button></div><datalist id="fornList">' + fornecedoresConhecidos().map(f => '<option value="' + esc(f) + '">').join('') + '</datalist></div>' +
     '<label>Observações internas<textarea name="obs">' + esc(o.obs || '') + '</textarea></label>' +
     '<div class="row"><button class="btn pri" type="submit">Salvar</button>' + (o.status !== 'Entregue' ? '<button class="btn" type="button" data-act="os-entregar">Salvar e entregar</button>' : '') + '<button class="btn" type="button" data-act="os-whats">Copiar mensagem p/ WhatsApp</button>' + (o._novo ? '' : '<button class="btn dan" type="button" data-act="os-del">Excluir</button>') + '</div></form>');
 }
@@ -1033,7 +1033,7 @@ document.addEventListener('click', async e => {
     case 'os-nova': return modalOS(null);
     case 'os-abrir': return modalOS(find('os'));
     case 'peca-add': { lerOSForm(); const p = S.produtos.find(x => x.id === $('#pecaSel').value); if (!p) return toast('Escolha uma peça.'); const j = edit.pecas.find(x => x.pid === p.id); if (j) j.qtd++; else edit.pecas.push({pid: p.id, nome: p.nome, qtd: 1, custo: p.custo, preco: p.preco}); return desenharOS(); }
-    case 'peca-forn': { const nome = $('#pfNome').value.trim(), custo = num($('#pfCusto').value), forn = $('#pfForn').value.trim(); if (!nome || !custo) return toast('Preencha a peça e o custo.'); lerOSForm(); edit.pecas.push({pid: '', nome, qtd: 1, custo, preco: custo, fornecedor: forn, compradaEm: Date.now()}); return desenharOS(); }
+    case 'peca-forn': { const nome = $('#pfNome').value.trim(), custo = num($('#pfCusto').value), forn = $('#pfForn').value.trim(), frete = num($('#pfFrete').value); if (!nome || !custo) return toast('Preencha a peça e o custo.'); lerOSForm(); edit.pecas.push({pid: '', nome, qtd: 1, custo, preco: custo, fornecedor: forn, frete, compradaEm: Date.now()}); return desenharOS(); }
     case 'peca-del': lerOSForm(); edit.pecas.splice(+el.dataset.k, 1); return desenharOS();
     case 'os-entregar': return salvarOS(true);
     case 'os-whats': { lerOSForm(); const o = edit; const st = o.status === 'Pronta' ? 'está pronto para retirada' : o.status === 'Entregue' ? 'foi entregue. Obrigado pela confiança' : 'está com a situação: ' + o.status; return copiar('Olá, ' + o.clienteNome.split(' ')[0] + '! Aqui é da ' + cfg().nome + '. Seu ' + o.aparelho + ' (OS #' + o.num + ') ' + st + '.' + (num(o.valor) ? ' Valor: ' + brl(o.valor) + '.' : ''), 'Mensagem copiada: cole no WhatsApp do cliente.'); }
