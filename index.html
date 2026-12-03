@@ -314,7 +314,8 @@ let fila = [], meta = {url: '', chave: '', desde: 0, ultimoOk: 0};
 let tSalvar = null;
 function salvarLocal() { clearTimeout(tSalvar); tSalvar = setTimeout(() => { if (demo) return; IDB.set('S', clean(S)).catch(() => toast('Não consegui salvar neste aparelho. Libere espaço.')); IDB.set('fila', fila); IDB.set('meta', meta); }, 300); }
 function upsertMem(col, obj) { const a = S[col]; const i = a.findIndex(x => x.id === obj.id); if (i >= 0) a[i] = obj; else a.push(obj); }
-function enfileirar(m) { fila.push(m); salvarLocal(); syncLogo(); }
+/* cada alteração leva um código único (mid): se o envio repetir (internet caiu no meio), o servidor ignora a cópia */
+function enfileirar(m) { m.mid = m.mid || uid() + uid(); fila.push(m); salvarLocal(); syncLogo(); }
 async function put(col, obj) {
   obj._upd = Date.now();
   upsertMem(col, obj); schedule();
@@ -348,6 +349,7 @@ async function sincronizar() {
   if (sincronizando || demo || !meta.url || !meta.chave) return atualizaSync();
   if (!navigator.onLine) return atualizaSync();
   sincronizando = true; atualizaSync();
+  fila.forEach(m => { if (!m.mid) m.mid = uid() + uid(); }); IDB.set('fila', fila).catch(() => {});
   const envio = fila.slice();
   try {
     const r = await chamarServidor({api: 'sync', chave: meta.chave, desde: meta.desde, mudancas: envio});
@@ -569,8 +571,8 @@ R.painel = () => {
     '<div class="card payback"><h3>Retorno da montagem</h3><span class="fig-n">' + pct.toFixed(0) + '%</span><div class="meter"><b style="width:' + pct + '%"></b></div><p>' + brl(Math.max(0, acum)) + ' de lucro acumulado sobre ' + brl(invest) + ' investidos.</p><p>' + esc(prev) + '</p><p style="margin-top:12px"><a href="#despesas" style="color:var(--lime)">Ver gastos da montagem</a></p></div>' +
   '</div>' +
   '<div class="cols3">' +
-    '<div class="card"><h3>Bancada <small>precisa de atenção</small></h3><div class="list">' +
-      ([...prontas.map(o => [o, '<span class="pill ok">Pronta</span>']), ...atras.map(o => [o, '<span class="pill bad">Atrasada</span>'])].slice(0, 6).map(([o, pl]) => '<div class="li bk" data-act="os-abrir" data-id="' + esc(o.id) + '" style="cursor:pointer"><div><div class="t">#' + o.num + ' · ' + esc(o.aparelho) + ' ' + pl + '</div><div class="s">' + esc(o.clienteNome) + '</div></div><span class="bk-acts">' + contatoBtns(o) + '<button type="button" class="btn-ent" data-act="os-entregue" data-id="' + esc(o.id) + '" title="Marcar como entregue e pago"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Entregue</button></span></div>').join('') || '<div class="empty">Nada atrasado nem esperando retirada.</div>') +
+    '<div class="card"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Bancada <span class="pill ok">Prontas · ' + prontas.length + '</span>' + (atras.length ? '<span class="pill bad">Atrasadas · ' + atras.length + '</span>' : '') + '</h3><div class="list">' +
+      ([...prontas.map(o => [o, '']), ...atras.map(o => [o, '<span class="pill bad">Atrasada</span>'])].slice(0, 6).map(([o, pl]) => '<div class="li bk" data-act="os-abrir" data-id="' + esc(o.id) + '" style="cursor:pointer"><div><div class="t">#' + o.num + ' · ' + esc(o.aparelho) + ' ' + pl + '</div><div class="s">' + esc(o.clienteNome) + (num(o.adiantamento) ? ' · <b style="color:var(--warn)">falta ' + brl(faltaOS(o)) + '</b>' : num(o.valor) ? ' · ' + brl(o.valor) : '') + '</div></div><span class="bk-acts">' + contatoBtns(o) + '<button type="button" class="btn-ent" data-act="os-entregue" data-id="' + esc(o.id) + '" title="Marcar como entregue e pago"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Entregue</button></span></div>').join('') || '<div class="empty">Nada atrasado nem esperando retirada.</div>') +
     '</div></div>' +
     '<div class="card"><h3>Repor estoque <small>' + falta.length + ' itens</small></h3><div class="list">' +
       (falta.slice(0, 6).map(p => '<div class="li"><div class="pcell">' + thumb(p, 34) + '<div><div class="t">' + esc(p.nome) + '</div><div class="s">mínimo ' + (p.minimo || 0) + '</div></div></div><span class="pill ' + (p.estoque <= 0 ? 'bad' : 'warn') + '">' + (p.estoque <= 0 ? 'Zerado' : p.estoque + ' un.') + '</span></div>').join('') || '<div class="empty">Estoque em dia.</div>') +
@@ -585,8 +587,10 @@ function movimentosHoje() {
   const a = hoje0(), b = a + DAY, l = [];
   S.vendas.forEach(v => { if (v.data < a || v.data >= b) return; const canc = v.status === 'cancelada';
     l.push({t: v.data, tipo: 'Venda #' + v.num, desc: (v.itens || []).map(i => i.qtd + '× ' + i.nome).join(', ') + (v.clienteNome ? ' · ' + v.clienteNome : ''), v: canc ? 0 : num(v.total), pag: v.pagamento, canc}); });
-  S.os.forEach(o => { if (o.status !== 'Entregue' || !o.entregueEm || o.entregueEm < a || o.entregueEm >= b) return;
-    l.push({t: o.entregueEm, tipo: 'OS #' + o.num, desc: o.aparelho + ' · ' + o.clienteNome, v: num(o.valor), pag: o.pagamento}); });
+  S.os.forEach(o => { const ad = num(o.adiantamento);
+    if (ad && o.adiantEm >= a && o.adiantEm < b && o.status !== 'Cancelada') l.push({t: o.adiantEm, tipo: 'Adiantamento OS #' + o.num, desc: o.aparelho + ' · ' + o.clienteNome + ' · serviço de ' + brl(o.valor), v: ad, pag: o.adiantPag});
+    if (o.status !== 'Entregue' || !o.entregueEm || o.entregueEm < a || o.entregueEm >= b) return;
+    l.push({t: o.entregueEm, tipo: 'OS #' + o.num, desc: o.aparelho + ' · ' + o.clienteNome + (ad ? ' · restante (total ' + brl(o.valor) + ', adiantou ' + brl(ad) + ')' : ''), v: ad ? faltaOS(o) : num(o.valor), pag: o.pagamento}); });
   S.despesas.forEach(d => { if (ehMontagem(d) || d.data < a || d.data >= b) return;
     l.push({t: d.data, tipo: 'Despesa', desc: d.item + (d.cat ? ' · ' + d.cat : ''), v: -num(d.valor), pag: d.pagamento}); });
   l.sort((x, y) => y.t - x.t);
@@ -689,7 +693,7 @@ R.os = () => {
   const f = o => !q || semAcento((o.num + ' ' + o.clienteNome + ' ' + o.aparelho + ' ' + o.defeito).toLowerCase()).includes(q);
   const ativas = S.os.filter(o => OS_STATUS.includes(o.status) && f(o));
   const entregues = S.os.filter(o => (o.status === 'Entregue' || o.status === 'Cancelada') && f(o)).sort((a, b) => (b.entregueEm || b.data) - (a.entregueEm || a.data)).slice(0, 30);
-  const ticket = o => { const at = o.prazo && o.prazo < hoje0() && o.status !== 'Pronta'; const fone = foneBR(o.tel); return '<div class="ticket" role="button" tabindex="0" data-act="os-abrir" data-id="' + esc(o.id) + '"><span class="s">#' + o.num + ' · ' + fdata(o.data) + '</span><span class="t">' + esc(o.aparelho) + '</span><span class="s">' + esc(o.clienteNome) + ' · ' + esc(o.defeito) + '</span><span class="f"><b class="mono">' + (num(o.valor) ? brl(o.valor) : '<span class="muted">a orçar</span>') + '</b>' + (o.prazo ? '<span class="pill ' + (at ? 'bad' : '') + '">' + (at ? 'atrasada ' : 'até ') + new Date(o.prazo).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + '</span>' : '') + '</span>' + (fone ? '<span class="acts">' + contatoBtns(o) + '</span>' : '') + '</div>'; };
+  const ticket = o => { const at = o.prazo && o.prazo < hoje0() && o.status !== 'Pronta'; const fone = foneBR(o.tel); return '<div class="ticket" role="button" tabindex="0" data-act="os-abrir" data-id="' + esc(o.id) + '"><span class="s">#' + o.num + ' · ' + fdata(o.data) + '</span><span class="t">' + esc(o.aparelho) + '</span><span class="s">' + esc(o.clienteNome) + ' · ' + esc(o.defeito) + '</span><span class="f"><b class="mono">' + (num(o.valor) ? brl(o.valor) : '<span class="muted">a orçar</span>') + '</b>' + (o.prazo ? '<span class="pill ' + (at ? 'bad' : '') + '">' + (at ? 'atrasada ' : 'até ') + new Date(o.prazo).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + '</span>' : '') + '</span>' + (num(o.adiantamento) ? '<span class="s">adiantou ' + brl(o.adiantamento) + ' · <b style="color:var(--warn)">falta ' + brl(Math.max(0, num(o.valor) - num(o.adiantamento))) + '</b></span>' : '') + (fone ? '<span class="acts">' + contatoBtns(o) + '</span>' : '') + '</div>'; };
   return '<div class="toolbar"><input type="search" id="osQ" data-in="q.os" placeholder="Buscar por nº, cliente ou aparelho" value="' + esc(ui.q.os || '') + '"></div>' +
   '<div class="board">' + OS_STATUS.map(st => { const l = ativas.filter(o => o.status === st).sort((a, b) => (a.prazo || 9e15) - (b.prazo || 9e15)); return '<section class="colk"><h4>' + st + ' <span class="pill">' + l.length + '</span></h4>' + (l.map(ticket).join('') || '<div class="empty" style="padding:8px">Vazio</div>') + '</section>'; }).join('') + '</div>' +
   '<h3 style="margin:22px 0 10px;font-size:18px">Entregues e canceladas</h3>' +
@@ -825,9 +829,11 @@ function extratoMes(a, b) {
     if (num(v.desconto)) det.push('Desconto: ' + brl(num(v.desconto)));
     if (v.clienteNome) det.push('Cliente: ' + v.clienteNome);
     l.push({t: v.data, tipo: 'Venda #' + v.num, k: 'vendas', titulo: itens.length + (itens.length === 1 ? ' item' : ' itens'), det, pag: v.pagamento, valor: canc ? 0 : num(v.total), custo: canc ? 0 : custo, frete: 0, lucro: canc ? 0 : num(v.total) - custo, canc}); });
-  S.os.forEach(o => { if (o.status !== 'Entregue' || !o.entregueEm || o.entregueEm < a || o.entregueEm >= b) return; const ps = o.pecas || [];
+  S.os.forEach(o => { const ad = num(o.adiantamento), entNoMes = o.status === 'Entregue' && o.entregueEm >= a && o.entregueEm < b;
+    if (ad && o.adiantEm >= a && o.adiantEm < b && !entNoMes && o.status !== 'Cancelada') l.push({t: o.adiantEm, tipo: 'Adiantamento OS #' + o.num, k: 'os', titulo: o.aparelho || 'Serviço', det: ['Cliente: ' + (o.clienteNome || '—'), 'Serviço de ' + brl(o.valor) + ' · falta receber ' + brl(faltaOS(o)), o.status === 'Entregue' ? 'Entregue em ' + fdh(o.entregueEm) + ' (entra no lucro desse mês)' : 'Ainda não entregue: entra no lucro quando entregar'], pag: o.adiantPag, valor: ad, custo: 0, frete: 0, lucro: 0, fora: true});
+    if (!entNoMes || !o.entregueEm) return; const ps = o.pecas || [];
     const custo = ps.reduce((s, p) => s + num(p.custo) * (p.qtd || 1), 0), frete = ps.reduce((s, p) => s + num(p.frete), 0);
-    const det = ['Cliente: ' + (o.clienteNome || '—') + (o.tel ? ' · ' + o.tel : ''), o.defeito ? 'Serviço/defeito: ' + o.defeito : '', o.data ? 'Entrou em ' + fdh(o.data) : ''].filter(Boolean)
+    const det = ['Cliente: ' + (o.clienteNome || '—') + (o.tel ? ' · ' + o.tel : ''), o.defeito ? 'Serviço/defeito: ' + o.defeito : '', o.data ? 'Entrou em ' + fdh(o.data) : '', ad ? 'Adiantamento ' + brl(ad) + ' (' + (o.adiantPag || '—') + (o.adiantEm ? ', ' + fdh(o.adiantEm) : '') + ') + restante ' + brl(faltaOS(o)) + ' na entrega (' + (o.pagamento || '—') + ')' : ''].filter(Boolean)
       .concat(ps.map(p => 'Peça: ' + (p.qtd > 1 ? p.qtd + '× ' : '') + p.nome + (p.fornecedor ? ' · fornecedor ' + p.fornecedor : p.pid ? ' · do estoque' : '') + ' · custo ' + brl(num(p.custo) * (p.qtd || 1)) + (num(p.frete) ? ' · frete ' + brl(num(p.frete)) : '')));
     l.push({t: o.entregueEm, tipo: 'OS #' + o.num, k: 'os', titulo: o.aparelho || 'Serviço', det, pag: o.pagamento, valor: num(o.valor), custo, frete, lucro: num(o.valor) - custo - frete}); });
   S.despesas.forEach(d => { if (d.data < a || d.data >= b) return; const mont = ehMontagem(d);
@@ -842,13 +848,13 @@ function extratoFiltrado(a, b) {
 function extratoHtml(a, b, nomeMes) {
   const l = extratoFiltrado(a, b), hm = ms => new Date(ms).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
   const sinal = v => '<span class="' + (v < 0 ? 'down' : v > 0 ? 'up' : '') + '">' + (v > 0 ? '+ ' : v < 0 ? '− ' : '') + brl(Math.abs(v)) + '</span>';
-  const tot = f => l.filter(x => !x.mont).reduce((s, x) => s + x[f], 0);
+  const tot = f => l.filter(x => !x.mont && !x.fora).reduce((s, x) => s + x[f], 0);
   const dias = {}; l.forEach(x => (dias[dkey(x.t)] = dias[dkey(x.t)] || []).push(x));
   const tipos = [['', 'Tudo'], ['vendas', 'Vendas'], ['os', 'Serviços (OS)'], ['despesas', 'Despesas']];
   let corpo = '';
-  Object.keys(dias).forEach(dk => { const it = dias[dk], ent = it.filter(x => x.valor > 0).reduce((s, x) => s + x.valor, 0), sai = -it.filter(x => x.valor < 0 && !x.mont).reduce((s, x) => s + x.valor, 0);
+  Object.keys(dias).forEach(dk => { const it = dias[dk], ent = it.filter(x => x.valor > 0 && !x.fora).reduce((s, x) => s + x.valor, 0), sai = -it.filter(x => x.valor < 0 && !x.mont).reduce((s, x) => s + x.valor, 0);
     corpo += '<tr class="dia"><td colspan="8">' + new Date(it[0].t).toLocaleDateString('pt-BR', {weekday: 'long', day: '2-digit', month: '2-digit'}) + ' <span>entradas ' + brl(ent) + ' · saídas ' + brl(sai) + ' · saldo ' + brl(ent - sai) + '</span></td></tr>';
-    corpo += it.map(x => '<tr' + (x.canc ? ' class="canc"' : '') + '><td data-l="Hora">' + hm(x.t) + '</td><td data-l="Tipo"><b>' + esc(x.tipo) + '</b>' + (x.canc ? ' <span class="pill bad">cancelada</span>' : '') + (x.mont ? ' <span class="pill">montagem</span>' : '') + '</td>' +
+    corpo += it.map(x => '<tr' + (x.canc ? ' class="canc"' : '') + '><td data-l="Hora">' + hm(x.t) + '</td><td data-l="Tipo"><b>' + esc(x.tipo) + '</b>' + (x.canc ? ' <span class="pill bad">cancelada</span>' : '') + (x.mont ? ' <span class="pill">montagem</span>' : '') + (x.fora ? ' <span class="pill warn">adiantamento</span>' : '') + '</td>' +
       '<td data-l="Detalhes" class="det-cel"><b>' + esc(x.titulo) + '</b>' + x.det.map(d => '<span class="det">' + esc(d) + '</span>').join('') + '</td><td data-l="Pagamento">' + esc(x.pag || '—') + '</td>' +
       '<td class="n" data-l="Valor">' + sinal(x.valor) + '</td><td class="n" data-l="Custo">' + (x.custo ? brl(x.custo) : '<span class="muted">–</span>') + '</td><td class="n" data-l="Frete">' + (x.frete ? brl(x.frete) : '<span class="muted">–</span>') + '</td><td class="n" data-l="Lucro">' + (x.k === 'despesas' && !x.mont || x.lucro ? sinal(x.lucro) : '<span class="muted">–</span>') + '</td></tr>').join(''); });
   return '<h3 style="margin:22px 0 10px;font-size:18px">Extrato completo de ' + nomeMes + ' <small class="muted" style="font-size:14px;font-weight:400">' + l.length + ' movimentações, da mais recente para a mais antiga</small></h3>' +
@@ -899,7 +905,7 @@ R.ajustes = () => {
 
 /* ---------- modais ---------- */
 const modal = $('#modal');
-function abrir(html, small) { modal.innerHTML = '<div class="sheet' + (small ? ' small' : '') + '" role="dialog" aria-modal="true">' + html + '</div>'; modal.hidden = false; const f = modal.querySelector('input,select,textarea'); if (f) f.focus(); }
+function abrir(html, small, semFoco) { modal.innerHTML = '<div class="sheet' + (small ? ' small' : '') + '" role="dialog" aria-modal="true"' + (semFoco ? ' style="animation:none"' : '') + '>' + html + '</div>'; modal.hidden = false; if (semFoco) return; const f = modal.querySelector('input,select,textarea'); if (f) f.focus({preventScroll: false}); }
 function fechar() { pararWebcam(); modal.hidden = true; modal.innerHTML = ''; edit = null; }
 const cab = t => '<header><h2>' + t + '</h2><button class="x" data-act="fechar" aria-label="Fechar">✕</button></header>';
 function confirmar(msg, ok) { return new Promise(res => { abrir(cab('Confirmar') + '<p>' + esc(msg) + '</p><div class="row"><button class="btn dan" id="cfSim">' + esc(ok || 'Confirmar') + '</button><button class="btn" id="cfNao">Voltar</button></div>', true); $('#cfSim').onclick = () => { fechar(); res(true); }; $('#cfNao').onclick = () => { fechar(); res(false); }; }); }
@@ -985,7 +991,7 @@ const FORN_FIXOS = ['Willame Celular', 'Inox PGM', 'Super 7', 'Arthur Cell'];
 /* nomes parecidos com um fornecedor fixo (ex.: "Willamy", "willame cel") não aparecem de novo na lista */
 const chaveForn = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().split(/\s+/)[0].replace(/[aeiouy]+$/, '');
 function fornecedoresLista() { const s = FORN_FIXOS.map(chaveForn), vistos = new Set(); return FORN_FIXOS.concat(fornecedoresConhecidos().filter(x => { const k = chaveForn(x), n = x.toLowerCase().trim(); if (!k || s.includes(k) || vistos.has(n)) return false; vistos.add(n); return true; })); }
-function desenharOS() {
+function desenharOS(semFoco) {
   const o = edit;
   const pecasCusto = o.pecas.reduce((s, p) => s + num(p.custo) * p.qtd + num(p.frete), 0);
   const prazo = o.prazo ? dkey(o.prazo) : '';
@@ -994,24 +1000,56 @@ function desenharOS() {
     '<div class="f2"><label>Aparelho<input name="aparelho" required placeholder="Ex.: iPhone 11" value="' + esc(o.aparelho) + '"></label><label>Senha / padrão<input name="senha" value="' + esc(o.senha || '') + '"></label></div>' +
     '<label>Defeito relatado<input name="defeito" required value="' + esc(o.defeito) + '"></label>' +
     '<div class="f2"><label>Situação<select name="status">' + [...OS_STATUS, 'Entregue', 'Cancelada'].map(s => '<option ' + (s === o.status ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></label><label>Prazo<input name="prazo" type="date" value="' + prazo + '"></label></div>' +
-    '<div class="f2"><label>Valor do serviço (R$)<input name="valor" inputmode="decimal" value="' + esc(String(o.valor || '').replace('.', ',')) + '"></label><label>Pagamento na entrega<select name="pagamento">' + PAGS.map(p => '<option ' + (p === o.pagamento ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
+    '<div class="f2"><label>Valor do serviço (R$)<input name="valor" inputmode="decimal" oninput="osFalta()" value="' + esc(String(o.valor || '').replace('.', ',')) + '"></label><label>Pagamento na entrega<select name="pagamento">' + PAGS.map(p => '<option ' + (p === o.pagamento ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
+    '<div class="f2"><label>Adiantamento (R$)<input name="adiantamento" inputmode="decimal" oninput="osFalta()" placeholder="0,00 se não deixou" value="' + esc(num(o.adiantamento) ? String(o.adiantamento).replace('.', ',') : '') + '"></label><label>Pagou o adiantamento no<select name="adiantPag">' + PAGS.map(p => '<option ' + (p === (o.adiantPag || 'Pix') ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
+    '<div id="osFaltaTxt" class="s" style="margin-top:-6px">' + faltaTxt(o) + '</div>' +
     '<div class="card" style="padding:12px"><h3 style="font-size:16px">Peças usadas <small>custo com frete ' + brl(pecasCusto) + ' · lucro do serviço ' + brl(num(o.valor) - pecasCusto) + '</small></h3><div class="list">' +
       (o.pecas.map((p, k) => '<div class="li"><div><div class="t">' + p.qtd + '× ' + esc(p.nome) + '</div><div class="s">' + (p.pid ? 'do estoque · custo ' + brl(p.custo) : 'comprada' + (p.fornecedor ? ' de ' + esc(p.fornecedor) : '') + ' · custo ' + brl(p.custo) + (num(p.frete) ? ' · frete ' + brl(p.frete) : '')) + '</div></div><button type="button" class="btn sm dan" data-act="peca-del" data-k="' + k + '">Tirar</button></div>').join('') || '<div class="empty" style="padding:6px">Nenhuma peça.</div>') +
       '</div><div class="row" style="margin-top:8px;flex-wrap:nowrap"><select id="pecaSel"><option value="">Escolher peça do estoque…</option>' + [...S.produtos].sort((a, b) => a.nome.localeCompare(b.nome)).map(p => '<option value="' + esc(p.id) + '">' + esc(p.nome) + ' (' + p.estoque + ')</option>').join('') + '</select><button type="button" class="btn sm" data-act="peca-add">Adicionar</button></div>' +
       '<div class="s muted" style="margin-top:10px">Ou peça comprada no fornecedor (não mexe no estoque):</div>' +
       '<div class="row" style="margin-top:6px;flex-wrap:wrap" onkeydown="if(event.key===\'Enter\'){event.preventDefault();this.querySelector(\'button\').click()}"><input id="pfNome" placeholder="Peça (ex.: Tela iPhone 11)" style="flex:2 1 160px"><input id="pfCusto" inputmode="decimal" placeholder="Custo R$" style="flex:1 1 80px"><select id="pfFornSel" style="flex:1 1 150px" onchange="var i=document.getElementById(\'pfForn\');i.hidden=this.value!==\'__outro\';if(!i.hidden)i.focus()"><option value="">Fornecedor…</option>' + fornecedoresLista().map(f => '<option>' + esc(f) + '</option>').join('') + '<option value="__outro">Outro (digitar)</option></select><input id="pfForn" hidden placeholder="Nome do fornecedor" style="flex:1 1 140px"><input id="pfFrete" inputmode="decimal" placeholder="Frete R$" title="Motoboy, táxi… (deixe vazio se não teve)" style="flex:1 1 150px"><button type="button" class="btn sm" data-act="peca-forn">Adicionar</button></div></div>' +
     '<label>Observações internas<textarea name="obs">' + esc(o.obs || '') + '</textarea></label>' +
-    '<div class="row"><button class="btn" type="button" data-act="os-whats">Copiar mensagem p/ WhatsApp</button>' + (o._novo ? '' : '<button class="btn dan" type="button" data-act="os-del">Excluir</button>') + '</div></form>');
+    '<div class="row"><button class="btn" type="button" data-act="os-whats">Copiar mensagem p/ WhatsApp</button>' + (o._novo ? '' : '<button class="btn dan" type="button" data-act="os-del">Excluir</button>') + '</div></form>', false, semFoco);
+}
+/* adiantamento: quanto o cliente já deixou e quanto falta receber na entrega */
+const faltaOS = o => Math.max(0, num(o.valor) - num(o.adiantamento));
+function faltaTxt(o) {
+  const ad = num(o.adiantamento); if (!ad) return '<span class="muted">Sem adiantamento: o valor todo é recebido na entrega.</span>';
+  if (num(o.valor) && ad > num(o.valor)) return '<span class="down">O adiantamento está maior que o valor do serviço.</span>';
+  return 'Cliente deixou <b>' + brl(ad) + '</b>' + (o.adiantEm ? ' em ' + fdh(o.adiantEm) : '') + ' · ' + (num(o.valor) ? (faltaOS(o) ? '<b style="color:var(--warn)">falta receber ' + brl(faltaOS(o)) + '</b>' : '<b class="up">já está todo pago</b>') : 'coloque o valor do serviço');
+}
+function osFalta() { const f = modal.querySelector('form[data-form=os]'), t = $('#osFaltaTxt'); if (!f || !t) return; t.innerHTML = faltaTxt({valor: num(f.valor.value), adiantamento: num(f.adiantamento.value), adiantEm: edit && edit.adiantEm}); }
+/* redesenha a OS no mesmo lugar da tela (sem pular para o topo) */
+function redesenharOS() {
+  const sh = modal.querySelector('.sheet'), y = sh ? sh.scrollTop : 0;
+  desenharOS(true);
+  const s2 = modal.querySelector('.sheet'); if (s2) { s2.scrollTop = y; requestAnimationFrame(() => { s2.scrollTop = y; }); s2.style.animation = 'none'; }
 }
 function lerOSForm() {
   const f = modal.querySelector('form[data-form=os]'); if (!f) return;
   const d = Object.fromEntries(new FormData(f));
   Object.assign(edit, {clienteNome: d.clienteNome.trim(), tel: d.tel, aparelho: d.aparelho, senha: d.senha, defeito: d.defeito, status: d.status, valor: num(d.valor), pagamento: d.pagamento, obs: d.obs, prazo: d.prazo ? new Date(d.prazo + 'T12:00').getTime() : null});
+  const ad = num(d.adiantamento);
+  if (ad > 0) { if (!edit.adiantEm || num(edit.adiantamento) !== ad) edit.adiantEm = edit.adiantEm || Date.now(); edit.adiantamento = ad; edit.adiantPag = d.adiantPag; }
+  else { delete edit.adiantamento; delete edit.adiantPag; delete edit.adiantEm; }
+}
+/** tela de entrega: mostra adiantamento e quanto falta, e pergunta como pagou o restante */
+function modalEntrega(o, act) {
+  const ad = num(o.adiantamento), falta = faltaOS(o);
+  abrir(cab('Entregar OS #' + o.num) + '<p class="muted" style="margin:0">' + esc(o.aparelho) + ' · ' + esc(o.clienteNome) + '</p>' +
+    '<div class="tbl-wrap"><table><tbody><tr><td>Valor do serviço</td><td class="n"><b>' + brl(o.valor) + '</b></td></tr>' +
+    (ad ? '<tr><td>Adiantamento' + (o.adiantEm ? ' (' + esc(o.adiantPag || '') + ', ' + fdh(o.adiantEm) + ')' : '') + '</td><td class="n">− ' + brl(ad) + '</td></tr>' : '') +
+    '<tr><td><b>' + (ad ? 'Falta receber agora' : 'Receber agora') + '</b></td><td class="n"><b style="font-size:20px;color:' + (falta ? 'var(--warn)' : 'var(--ok)') + '">' + brl(falta) + '</b></td></tr></tbody></table></div>' +
+    (falta ? '<p style="margin:0">Como o cliente pagou ' + (ad ? 'o restante' : '') + '?</p><div class="row">' + PAGS.map(p => '<button class="btn ' + (p === (o.pagamento || 'Pix') ? 'pri' : '') + '" data-act="' + act + '" data-id="' + esc(o.id) + '" data-v="' + p + '">' + p + '</button>').join('') + '</div>'
+      : '<p style="margin:0">' + (ad ? 'O adiantamento já cobre o serviço.' : '') + '</p><div class="row"><button class="btn pri" data-act="' + act + '" data-id="' + esc(o.id) + '" data-v="' + esc(o.adiantPag || o.pagamento || 'Pix') + '">Confirmar entrega</button></div>') +
+    (act === 'os-final-pag' ? '<div class="row"><button class="btn" data-act="os-voltar">Voltar para a OS</button></div>' : ''), true);
 }
 async function salvarOS(entregar) {
   lerOSForm();
   const o = edit;
   if (!o.clienteNome || !o.aparelho) return toast('Preencha cliente e aparelho.');
+  if (entregar && !o._pagoOk) { if (!num(o.valor)) return toast('Coloque o valor do serviço antes de entregar.'); return modalEntrega(o, 'os-final-pag'); }
+  delete o._pagoOk;
   let c = S.clientes.find(x => x.nome.toLowerCase() === o.clienteNome.toLowerCase());
   if (!c) { c = {id: uid(), nome: o.clienteNome, tel: o.tel || '', obs: '', criado: Date.now()}; if (demo) c.demo = true; await put('clientes', c); }
   else if (o.tel && !c.tel) await put('clientes', {...c, tel: o.tel});
@@ -1026,7 +1064,7 @@ async function salvarOS(entregar) {
   fechar();
   await put('os', rec);
   for (const [pid, q] of Object.entries(diff)) if (q) mexerEstoque(pid, -q);
-  toast(entregar ? 'OS #' + rec.num + ' entregue: ' + brl(rec.valor) : 'OS #' + rec.num + ' salva.');
+  toast(entregar ? 'OS #' + rec.num + ' entregue' + (num(rec.adiantamento) ? ': recebido ' + brl(faltaOS(rec)) + ' agora (total ' + brl(rec.valor) + ')' : ': ' + brl(rec.valor)) : 'OS #' + rec.num + ' salva.');
 }
 function modalDespesa(d) {
   abrir(cab('Editar despesa') + '<form class="grid" data-form="desp-edit" data-id="' + esc(d.id) + '"><label>Item<input name="item" required value="' + esc(d.item) + '"></label><div class="f2"><label>Valor (R$)<input name="valor" inputmode="decimal" value="' + esc(String(d.valor).replace('.', ',')) + '"></label><label>Data<input name="data" type="date" value="' + dkey(d.data) + '"></label></div><div class="f2"><label>Categoria<input name="cat" value="' + esc(d.cat) + '"></label><label>Pagamento<input name="pagamento" value="' + esc(d.pagamento || '') + '"></label></div><label>Tipo<select name="tipo"><option ' + (ehMontagem(d) ? 'selected' : '') + '>Montagem</option><option ' + (!ehMontagem(d) ? 'selected' : '') + '>Dia a dia</option></select></label><div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn dan" type="button" data-act="desp-del" data-id="' + esc(d.id) + '">Excluir</button></div></form>');
@@ -1168,24 +1206,25 @@ document.addEventListener('click', async e => {
     case 'venda-copiar': { const v = find('vendas'); return copiar(cfg().nome + '\nVenda #' + v.num + ' · ' + fdh(v.data) + '\n' + v.itens.map(i => i.qtd + 'x ' + i.nome + ' — ' + brl(i.preco * i.qtd)).join('\n') + (v.desconto ? '\nDesconto: −' + brl(v.desconto) : '') + '\nTotal: ' + brl(v.total) + ' (' + v.pagamento + ')', 'Comprovante copiado.'); }
     case 'os-nova': return modalOS(null);
     case 'os-abrir': return modalOS(find('os'));
-    case 'peca-add': { lerOSForm(); const p = S.produtos.find(x => x.id === $('#pecaSel').value); if (!p) return toast('Escolha uma peça.'); const j = edit.pecas.find(x => x.pid === p.id); if (j) j.qtd++; else edit.pecas.push({pid: p.id, nome: p.nome, qtd: 1, custo: p.custo, preco: p.preco}); return desenharOS(); }
-    case 'peca-forn': { const nome = $('#pfNome').value.trim(), custo = num($('#pfCusto').value), forn = $('#pfFornSel').value === '__outro' ? $('#pfForn').value.trim() : $('#pfFornSel').value, frete = num($('#pfFrete').value); if (!nome || !custo) return toast('Preencha a peça e o custo.'); lerOSForm(); edit.pecas.push({pid: '', nome, qtd: 1, custo, preco: custo, fornecedor: forn, frete, compradaEm: Date.now()}); return desenharOS(); }
+    case 'peca-add': { lerOSForm(); const p = S.produtos.find(x => x.id === $('#pecaSel').value); if (!p) return toast('Escolha uma peça.'); const j = edit.pecas.find(x => x.pid === p.id); if (j) j.qtd++; else edit.pecas.push({pid: p.id, nome: p.nome, qtd: 1, custo: p.custo, preco: p.preco}); redesenharOS(); return toast('Peça adicionada: ' + p.nome + '.'); }
+    case 'peca-forn': { const nome = $('#pfNome').value.trim(), custo = num($('#pfCusto').value), forn = $('#pfFornSel').value === '__outro' ? $('#pfForn').value.trim() : $('#pfFornSel').value, frete = num($('#pfFrete').value); if (!nome || !custo) return toast('Preencha a peça e o custo.'); lerOSForm(); edit.pecas.push({pid: '', nome, qtd: 1, custo, preco: custo, fornecedor: forn, frete, compradaEm: Date.now()}); redesenharOS(); return toast('Peça adicionada: ' + nome + '.'); }
     case 'os-entregue': { const o = find('os'); if (!o) return;
-      return abrir(cab('Entregar OS #' + o.num) + '<p style="margin:0"><b>' + esc(o.aparelho) + '</b> · ' + esc(o.clienteNome) + '</p>' +
-        (num(o.valor) ? '<p style="margin:0">Valor: <b>' + brl(o.valor) + '</b>. Como o cliente pagou?</p><div class="row">' + PAGS.map(p => '<button class="btn ' + (p === (o.pagamento || 'Pix') ? 'pri' : '') + '" data-act="os-entregue-pag" data-id="' + esc(o.id) + '" data-v="' + p + '">' + p + '</button>').join('') + '</div>'
-          : '<p style="margin:0">Essa OS está sem valor. Abra a OS, coloque o valor e use "Finalizado e entregue".</p><div class="row"><button class="btn pri" data-act="os-abrir" data-id="' + esc(o.id) + '">Abrir OS</button></div>'), true); }
-    case 'os-entregue-pag': { const o = find('os'); if (!o) return; fechar(); await put('os', {...clean(o), status: 'Entregue', entregueEm: Date.now(), pagamento: el.dataset.v}); return toast('OS #' + o.num + ' entregue: ' + brl(o.valor) + ' no ' + el.dataset.v + '.'); }
+      if (num(o.valor)) return modalEntrega(o, 'os-entregue-pag');
+      return abrir(cab('Entregar OS #' + o.num) + '<p style="margin:0"><b>' + esc(o.aparelho) + '</b> · ' + esc(o.clienteNome) + '</p><p style="margin:0">Essa OS está sem valor. Abra a OS, coloque o valor e use "Finalizado e entregue".</p><div class="row"><button class="btn pri" data-act="os-abrir" data-id="' + esc(o.id) + '">Abrir OS</button></div>', true); }
+    case 'os-entregue-pag': { const o = find('os'); if (!o) return; fechar(); await put('os', {...clean(o), status: 'Entregue', entregueEm: Date.now(), pagamento: el.dataset.v}); return toast('OS #' + o.num + ' entregue: ' + (num(o.adiantamento) ? 'recebido ' + brl(faltaOS(o)) + ' agora no ' + el.dataset.v + ' (total ' + brl(o.valor) + ')' : brl(o.valor) + ' no ' + el.dataset.v) + '.'); }
+    case 'os-final-pag': { if (!edit) return; edit.pagamento = el.dataset.v; edit._pagoOk = true; return salvarOS(true); }
+    case 'os-voltar': return edit ? desenharOS() : fechar();
     case 'atualizar': {
       toast('Atualizando…');
-      if (!demo) { try { await sincronizar(); } catch (x) {} try { await Promise.all([IDB.set('S', clean(S)), IDB.set('fila', fila), IDB.set('meta', meta)]); } catch (x) {} }
+      if (!demo) { for (let i = 0; sincronizando && i < 60; i++) await new Promise(r => setTimeout(r, 500)); try { await sincronizar(); } catch (x) {} try { await Promise.all([IDB.set('S', clean(S)), IDB.set('fila', fila), IDB.set('meta', meta)]); } catch (x) {} }
       try { const rg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration(); if (rg) await rg.update(); } catch (x) {}
       return location.reload();
     }
     case 'copiar-fone': return copiar(el.dataset.v, 'Número ' + el.dataset.v + ' copiado. Cole no discador para ligar.');
     case 'hist-atualizar': return carregarLogs(true);
-    case 'peca-del': lerOSForm(); edit.pecas.splice(+el.dataset.k, 1); return desenharOS();
+    case 'peca-del': lerOSForm(); edit.pecas.splice(+el.dataset.k, 1); return redesenharOS();
     case 'os-entregar': return salvarOS(true);
-    case 'os-whats': { lerOSForm(); const o = edit; const st = o.status === 'Pronta' ? 'está pronto para retirada' : o.status === 'Entregue' ? 'foi entregue. Obrigado pela confiança' : 'está com a situação: ' + o.status; return copiar('Olá, ' + o.clienteNome.split(' ')[0] + '! Aqui é da ' + cfg().nome + '. Seu ' + o.aparelho + ' (OS #' + o.num + ') ' + st + '.' + (num(o.valor) ? ' Valor: ' + brl(o.valor) + '.' : ''), 'Mensagem copiada: cole no WhatsApp do cliente.'); }
+    case 'os-whats': { lerOSForm(); const o = edit; const st = o.status === 'Pronta' ? 'está pronto para retirada' : o.status === 'Entregue' ? 'foi entregue. Obrigado pela confiança' : 'está com a situação: ' + o.status; return copiar('Olá, ' + o.clienteNome.split(' ')[0] + '! Aqui é da ' + cfg().nome + '. Seu ' + o.aparelho + ' (OS #' + o.num + ') ' + st + '.' + (num(o.valor) ? ' Valor: ' + brl(o.valor) + '.' + (num(o.adiantamento) && o.status !== 'Entregue' ? ' Já pago: ' + brl(o.adiantamento) + '. Falta: ' + brl(faltaOS(o)) + '.' : '') : ''), 'Mensagem copiada: cole no WhatsApp do cliente.'); }
     case 'os-del': { const r = S.os.find(x => x.id === edit.id); if (r && await confirmar('Excluir a OS #' + r.num + '? As peças dela não voltam ao estoque automaticamente.', 'Excluir')) apagar('os', r, 'OS #' + r.num); return; }
     case 'prod-novo': return modalProduto(null);
     case 'prod-edit': return modalProduto(find('produtos'));
@@ -1210,7 +1249,7 @@ document.addEventListener('click', async e => {
     case 'csv-import': return $('#csvFile').click();
     case 'csv-copiar': return copiar('Data;Item;Valor;Pagamento;Categoria;Tipo\n' + [...S.despesas].sort((x, y) => x.data - y.data).map(d => [fdata(d.data), d.item, String(d.valor).replace('.', ','), d.pagamento || '', d.cat, ehMontagem(d) ? 'Montagem' : 'Dia a dia'].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\n'), 'CSV copiado: cole no Excel ou Planilhas.');
     case 'rel-csv': { const [x, y] = mesRange(ui.rmes), l = extratoMes(x, y), q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"', n2 = v => v ? String(v.toFixed(2)).replace('.', ',') : '';
-      const linhas = [['Data', 'Hora', 'Tipo', 'Descrição', 'Detalhes', 'Pagamento', 'Valor', 'Custo', 'Frete', 'Lucro', 'Situação'].map(q).join(';')].concat(l.slice().reverse().map(m => [fdata(m.t), new Date(m.t).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}), m.tipo, m.titulo, m.det.join(' | '), m.pag || '', n2(m.valor), n2(m.custo), n2(m.frete), n2(m.lucro), m.canc ? 'cancelada' : m.mont ? 'montagem' : ''].map(q).join(';')));
+      const linhas = [['Data', 'Hora', 'Tipo', 'Descrição', 'Detalhes', 'Pagamento', 'Valor', 'Custo', 'Frete', 'Lucro', 'Situação'].map(q).join(';')].concat(l.slice().reverse().map(m => [fdata(m.t), new Date(m.t).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}), m.tipo, m.titulo, m.det.join(' | '), m.pag || '', n2(m.valor), n2(m.custo), n2(m.frete), n2(m.lucro), m.canc ? 'cancelada' : m.mont ? 'montagem' : m.fora ? 'adiantamento (fora do total)' : ''].map(q).join(';')));
       const el2 = document.createElement('a'); el2.href = URL.createObjectURL(new Blob(['﻿' + linhas.join('\r\n')], {type: 'text/csv;charset=utf-8'})); el2.download = 'relatorio-' + MESES[new Date(x).getMonth()] + '-' + new Date(x).getFullYear() + '.csv'; el2.click(); return toast('Planilha do mês baixada.'); }
     case 'rel-copiar': { const [x, y] = mesRange(ui.rmes), r = resultado(x, y); return copiar(cfg().nome + ' · ' + MESES[new Date(x).getMonth()] + '/' + new Date(x).getFullYear() + '\nReceita: ' + brl(r.receita) + ' (vendas ' + brl(r.vendas) + ' + serviços ' + brl(r.servicos) + ')\nCusto dos produtos: ' + brl(r.cmv) + '\nPeças: ' + brl(r.pecasSo) + '\nFretes: ' + brl(r.fretes) + '\nDespesas: ' + brl(r.despesas) + '\nLucro: ' + brl(r.lucro) + '\nAtendimentos: ' + r.atend + ' · ticket médio ' + brl(r.ticket), 'Resumo copiado.'); }
     case 'limpar-demo': { if (!await confirmar('Apagar todos os registros de exemplo? Os seus continuam.', 'Apagar exemplos')) return; for (const c of COLS) for (const r of S[c].filter(x => x.demo)) await del(c, r.id); return toast('Exemplos apagados.'); }
