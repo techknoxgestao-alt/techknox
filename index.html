@@ -147,6 +147,7 @@ tbody tr:hover{background:var(--soft)}
 .ticket .t{font-weight:600}
 .ticket .s{font-size:13px;color:var(--mute)}
 .ticket .f{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
+.ticket .acts{display:flex;gap:6px;margin-top:6px}.ticket .acts .btn{flex:1;justify-content:center;text-decoration:none}.ticket .acts .wa{background:#25d366;border-color:#25d366;color:#fff}
 /* despesas */
 .quick{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
 .preview{font-size:14px;color:var(--mute);min-height:22px;margin-top:8px}
@@ -663,7 +664,7 @@ R.os = () => {
   const f = o => !q || semAcento((o.num + ' ' + o.clienteNome + ' ' + o.aparelho + ' ' + o.defeito).toLowerCase()).includes(q);
   const ativas = S.os.filter(o => OS_STATUS.includes(o.status) && f(o));
   const entregues = S.os.filter(o => (o.status === 'Entregue' || o.status === 'Cancelada') && f(o)).sort((a, b) => (b.entregueEm || b.data) - (a.entregueEm || a.data)).slice(0, 30);
-  const ticket = o => { const at = o.prazo && o.prazo < hoje0() && o.status !== 'Pronta'; return '<button class="ticket" data-act="os-abrir" data-id="' + esc(o.id) + '"><span class="s">#' + o.num + ' · ' + fdata(o.data) + '</span><span class="t">' + esc(o.aparelho) + '</span><span class="s">' + esc(o.clienteNome) + ' · ' + esc(o.defeito) + '</span><span class="f"><b class="mono">' + (num(o.valor) ? brl(o.valor) : '<span class="muted">a orçar</span>') + '</b>' + (o.prazo ? '<span class="pill ' + (at ? 'bad' : '') + '">' + (at ? 'atrasada ' : 'até ') + new Date(o.prazo).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + '</span>' : '') + '</span></button>'; };
+  const ticket = o => { const at = o.prazo && o.prazo < hoje0() && o.status !== 'Pronta'; const fone = foneBR(o.tel); return '<div class="ticket" role="button" tabindex="0" data-act="os-abrir" data-id="' + esc(o.id) + '"><span class="s">#' + o.num + ' · ' + fdata(o.data) + '</span><span class="t">' + esc(o.aparelho) + '</span><span class="s">' + esc(o.clienteNome) + ' · ' + esc(o.defeito) + '</span><span class="f"><b class="mono">' + (num(o.valor) ? brl(o.valor) : '<span class="muted">a orçar</span>') + '</b>' + (o.prazo ? '<span class="pill ' + (at ? 'bad' : '') + '">' + (at ? 'atrasada ' : 'até ') + new Date(o.prazo).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + '</span>' : '') + '</span>' + (fone ? '<span class="acts"><a class="btn sm wa" data-direto href="https://wa.me/' + fone + '?text=' + encodeURIComponent('Olá, ' + String(o.clienteNome || '').split(' ')[0] + '! Aqui é da ' + cfg().nome + ', sobre o seu ' + o.aparelho + ' (OS #' + o.num + ').') + '" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" data-direto href="tel:+' + fone + '">Ligar</a></span>' : '') + '</div>'; };
   return '<div class="toolbar"><input type="search" id="osQ" data-in="q.os" placeholder="Buscar por nº, cliente ou aparelho" value="' + esc(ui.q.os || '') + '"></div>' +
   '<div class="board">' + OS_STATUS.map(st => { const l = ativas.filter(o => o.status === st).sort((a, b) => (a.prazo || 9e15) - (b.prazo || 9e15)); return '<section class="colk"><h4>' + st + ' <span class="pill">' + l.length + '</span></h4>' + (l.map(ticket).join('') || '<div class="empty" style="padding:8px">Vazio</div>') + '</section>'; }).join('') + '</div>' +
   '<h3 style="margin:22px 0 10px;font-size:18px">Entregues e canceladas</h3>' +
@@ -1035,7 +1036,10 @@ function exemplos() {
 }
 
 /* ---------- eventos ---------- */
+const foneBR = t => { let d = String(t || '').replace(/\D/g, ''); if (d.length < 8) return ''; if (!(d.startsWith('55') && d.length >= 12)) d = '55' + d.replace(/^0+/, ''); return d; };
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('ticket')) e.target.click(); });
 document.addEventListener('click', async e => {
+  if (e.target.closest('a[data-direto]')) return;
   const el = e.target.closest('[data-act]'); if (!el) { if (e.target === modal) fechar(); return; }
   const a = el.dataset.act, id = el.dataset.id;
   const find = (c) => S[c].find(x => x.id === id);
