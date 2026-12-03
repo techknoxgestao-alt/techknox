@@ -147,7 +147,8 @@ tbody tr:hover{background:var(--soft)}
 .ticket .t{font-weight:600}
 .ticket .s{font-size:13px;color:var(--mute)}
 .ticket .f{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
-.ticket .acts{display:flex;gap:6px;margin-top:6px}.ticket .acts .btn{flex:1;justify-content:center;text-decoration:none}.ticket .acts .wa{background:#25d366;border-color:#25d366;color:#fff}
+.ctt{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:36px;height:36px;padding:0 9px;border-radius:18px;border:1px solid var(--line);background:var(--panel);color:inherit;cursor:pointer;text-decoration:none;font:inherit;font-size:14px;font-weight:600}.ctt:hover{border-color:var(--brand2)}.ctt.wa{background:#25d366;border-color:#25d366;color:#fff}
+.ticket .acts{display:flex;gap:6px;margin-top:6px}.ticket .acts .ctt{flex:1}
 /* despesas */
 .quick{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
 .preview{font-size:14px;color:var(--mute);min-height:22px;margin-top:8px}
@@ -563,7 +564,7 @@ R.painel = () => {
   '</div>' +
   '<div class="cols3">' +
     '<div class="card"><h3>Bancada <small>precisa de atenção</small></h3><div class="list">' +
-      ([...prontas.map(o => [o, '<span class="pill ok">Pronta</span>']), ...atras.map(o => [o, '<span class="pill bad">Atrasada</span>'])].slice(0, 6).map(([o, pl]) => '<div class="li" data-act="os-abrir" data-id="' + esc(o.id) + '" style="cursor:pointer"><div><div class="t">#' + o.num + ' · ' + esc(o.aparelho) + '</div><div class="s">' + esc(o.clienteNome) + '</div></div>' + pl + '</div>').join('') || '<div class="empty">Nada atrasado nem esperando retirada.</div>') +
+      ([...prontas.map(o => [o, '<span class="pill ok">Pronta</span>']), ...atras.map(o => [o, '<span class="pill bad">Atrasada</span>'])].slice(0, 6).map(([o, pl]) => '<div class="li" data-act="os-abrir" data-id="' + esc(o.id) + '" style="cursor:pointer"><div><div class="t">#' + o.num + ' · ' + esc(o.aparelho) + '</div><div class="s">' + esc(o.clienteNome) + '</div></div><span class="row" style="gap:6px;flex-wrap:nowrap;align-items:center">' + contatoBtns(o) + pl + '</span></div>').join('') || '<div class="empty">Nada atrasado nem esperando retirada.</div>') +
     '</div></div>' +
     '<div class="card"><h3>Repor estoque <small>' + falta.length + ' itens</small></h3><div class="list">' +
       (falta.slice(0, 6).map(p => '<div class="li"><div class="pcell">' + thumb(p, 34) + '<div><div class="t">' + esc(p.nome) + '</div><div class="s">mínimo ' + (p.minimo || 0) + '</div></div></div><span class="pill ' + (p.estoque <= 0 ? 'bad' : 'warn') + '">' + (p.estoque <= 0 ? 'Zerado' : p.estoque + ' un.') + '</span></div>').join('') || '<div class="empty">Estoque em dia.</div>') +
@@ -664,7 +665,7 @@ R.os = () => {
   const f = o => !q || semAcento((o.num + ' ' + o.clienteNome + ' ' + o.aparelho + ' ' + o.defeito).toLowerCase()).includes(q);
   const ativas = S.os.filter(o => OS_STATUS.includes(o.status) && f(o));
   const entregues = S.os.filter(o => (o.status === 'Entregue' || o.status === 'Cancelada') && f(o)).sort((a, b) => (b.entregueEm || b.data) - (a.entregueEm || a.data)).slice(0, 30);
-  const ticket = o => { const at = o.prazo && o.prazo < hoje0() && o.status !== 'Pronta'; const fone = foneBR(o.tel); return '<div class="ticket" role="button" tabindex="0" data-act="os-abrir" data-id="' + esc(o.id) + '"><span class="s">#' + o.num + ' · ' + fdata(o.data) + '</span><span class="t">' + esc(o.aparelho) + '</span><span class="s">' + esc(o.clienteNome) + ' · ' + esc(o.defeito) + '</span><span class="f"><b class="mono">' + (num(o.valor) ? brl(o.valor) : '<span class="muted">a orçar</span>') + '</b>' + (o.prazo ? '<span class="pill ' + (at ? 'bad' : '') + '">' + (at ? 'atrasada ' : 'até ') + new Date(o.prazo).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + '</span>' : '') + '</span>' + (fone ? '<span class="acts"><a class="btn sm wa" data-direto href="https://wa.me/' + fone + '?text=' + encodeURIComponent('Olá, ' + String(o.clienteNome || '').split(' ')[0] + '! Aqui é da ' + cfg().nome + ', sobre o seu ' + o.aparelho + ' (OS #' + o.num + ').') + '" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" data-direto href="tel:+' + fone + '">Ligar</a></span>' : '') + '</div>'; };
+  const ticket = o => { const at = o.prazo && o.prazo < hoje0() && o.status !== 'Pronta'; const fone = foneBR(o.tel); return '<div class="ticket" role="button" tabindex="0" data-act="os-abrir" data-id="' + esc(o.id) + '"><span class="s">#' + o.num + ' · ' + fdata(o.data) + '</span><span class="t">' + esc(o.aparelho) + '</span><span class="s">' + esc(o.clienteNome) + ' · ' + esc(o.defeito) + '</span><span class="f"><b class="mono">' + (num(o.valor) ? brl(o.valor) : '<span class="muted">a orçar</span>') + '</b>' + (o.prazo ? '<span class="pill ' + (at ? 'bad' : '') + '">' + (at ? 'atrasada ' : 'até ') + new Date(o.prazo).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) + '</span>' : '') + '</span>' + (fone ? '<span class="acts">' + contatoBtns(o, true) + '</span>' : '') + '</div>'; };
   return '<div class="toolbar"><input type="search" id="osQ" data-in="q.os" placeholder="Buscar por nº, cliente ou aparelho" value="' + esc(ui.q.os || '') + '"></div>' +
   '<div class="board">' + OS_STATUS.map(st => { const l = ativas.filter(o => o.status === st).sort((a, b) => (a.prazo || 9e15) - (b.prazo || 9e15)); return '<section class="colk"><h4>' + st + ' <span class="pill">' + l.length + '</span></h4>' + (l.map(ticket).join('') || '<div class="empty" style="padding:8px">Vazio</div>') + '</section>'; }).join('') + '</div>' +
   '<h3 style="margin:22px 0 10px;font-size:18px">Entregues e canceladas</h3>' +
@@ -963,7 +964,11 @@ async function apagar(col, rec, nome) {
   fechar(); await del(col, rec.id);
   toast(nome + ' excluído.', () => put(col, rec));
 }
-async function copiar(txt, ok) { try { await navigator.clipboard.writeText(txt); toast(ok || 'Copiado.'); } catch (e) { toast('Não consegui copiar neste navegador.'); } }
+async function copiar(txt, ok) {
+  try { await navigator.clipboard.writeText(txt); return toast(ok || 'Copiado.'); } catch (e) {}
+  try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const c = document.execCommand('copy'); ta.remove(); if (c) return toast(ok || 'Copiado.'); } catch (e) {}
+  toast('Não consegui copiar. Número: ' + txt);
+}
 
 /* ---------- CSV ---------- */
 function parseCSV(txt) {
@@ -1036,6 +1041,18 @@ function exemplos() {
 }
 
 /* ---------- eventos ---------- */
+const MOBILE = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+const IC_WA = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
+const IC_TEL = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>';
+/** botões WhatsApp + ligar do cliente da OS (no celular liga; no computador copia o número) */
+function contatoBtns(o, comTexto) {
+  const fone = foneBR(o.tel); if (!fone) return '';
+  const local = String(o.tel || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  const wa = '<a class="ctt wa" data-direto href="https://wa.me/' + fone + '" target="_blank" rel="noopener" title="WhatsApp ' + esc(o.tel) + '">' + IC_WA + (comTexto ? '<span>WhatsApp</span>' : '') + '</a>';
+  const tel = MOBILE ? '<a class="ctt" data-direto href="tel:+' + fone + '" title="Ligar ' + esc(o.tel) + '">' + IC_TEL + (comTexto ? '<span>Ligar</span>' : '') + '</a>'
+    : '<button type="button" class="ctt" data-act="copiar-fone" data-v="' + esc(local) + '" title="Copiar o número ' + esc(o.tel) + '">' + IC_TEL + (comTexto ? '<span>Copiar nº</span>' : '') + '</button>';
+  return wa + tel;
+}
 const foneBR = t => { let d = String(t || '').replace(/\D/g, ''); if (d.length < 8) return ''; if (!(d.startsWith('55') && d.length >= 12)) d = '55' + d.replace(/^0+/, ''); return d; };
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('ticket')) e.target.click(); });
 document.addEventListener('click', async e => {
@@ -1071,6 +1088,7 @@ document.addEventListener('click', async e => {
     case 'os-abrir': return modalOS(find('os'));
     case 'peca-add': { lerOSForm(); const p = S.produtos.find(x => x.id === $('#pecaSel').value); if (!p) return toast('Escolha uma peça.'); const j = edit.pecas.find(x => x.pid === p.id); if (j) j.qtd++; else edit.pecas.push({pid: p.id, nome: p.nome, qtd: 1, custo: p.custo, preco: p.preco}); return desenharOS(); }
     case 'peca-forn': { const nome = $('#pfNome').value.trim(), custo = num($('#pfCusto').value), forn = $('#pfForn').value.trim(), frete = num($('#pfFrete').value); if (!nome || !custo) return toast('Preencha a peça e o custo.'); lerOSForm(); edit.pecas.push({pid: '', nome, qtd: 1, custo, preco: custo, fornecedor: forn, frete, compradaEm: Date.now()}); return desenharOS(); }
+    case 'copiar-fone': return copiar(el.dataset.v, 'Número ' + el.dataset.v + ' copiado. Cole no discador para ligar.');
     case 'hist-atualizar': return carregarLogs(true);
     case 'peca-del': lerOSForm(); edit.pecas.splice(+el.dataset.k, 1); return desenharOS();
     case 'os-entregar': return salvarOS(true);
