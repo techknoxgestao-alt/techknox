@@ -76,6 +76,8 @@ label{display:grid;gap:5px;font-size:14px;color:var(--mute);font-weight:500}
 .card h3 small{font:500 13px Inter,sans-serif;color:var(--mute)}
 .cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
 .cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#topAct .btn.big{text-decoration:none;min-height:58px;padding:12px 26px;font-size:18px;border-radius:14px;justify-content:center}#topAct .btn.big svg{width:24px;height:24px}
 .fig{position:relative;min-height:240px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-top:6px}
@@ -208,7 +210,9 @@ details[open] summary{margin-bottom:10px}
 .till{position:static}
 }
 @media(max-width:600px){
-.cols3,.f2{grid-template-columns:1fr}
+.cols3,.cols2,.f2{grid-template-columns:1fr}
+#topAct:has(.big){width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px}#topAct .btn.big{min-height:64px;padding:10px;font-size:17px}
+.kpis.dia{grid-template-columns:1fr 1fr;gap:10px}.kpis.dia .kpi{padding:12px}.kpis.dia .fig-n{font-size:22px}
 .quick{grid-template-columns:1fr}
 table{font-size:13px}th,td{padding:7px 6px}
 .stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 10px;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left}.stack td:empty{display:none}
@@ -528,7 +532,7 @@ function render() {
   $('#nav').innerHTML = VIEWS.map(([id, nome]) => '<a href="#' + id + '" class="' + (id === view ? 'on' : '') + '">' + ico(id) + '<span class="lb">' + nome + '</span>' + (id === 'os' && atras ? '<span class="badge">' + atras + '</span>' : '') + (id === 'estoque' && S.produtos.filter(baixo).length ? '<span class="badge">' + S.produtos.filter(baixo).length + '</span>' : '') + (id === 'despesas' && nUrg ? '<span class="badge">' + nUrg + '</span>' : '') + '</a>').join('');
   $('#banner').innerHTML = demo ? '<div class="banner"><span><b>Dados de exemplo.</b> Mexa à vontade: nada disso está salvo ainda.</span><span class="row"><button class="btn sm" data-act="demo-ligar">Ligar ao servidor</button><button class="btn sm" data-act="demo-vazio">Começar com a loja vazia</button><button class="btn sm pri" data-act="demo-salvar">Salvar os exemplos e começar</button></span></div>' : '';
   $('#topAct').innerHTML = ({
-    painel:'<a class="btn pri" href="#vender">' + ico('vender') + 'Nova venda</a><button class="btn" data-act="os-nova">' + ico('mais') + 'Nova OS</button>',
+    painel:'<a class="btn pri big" href="#vender">' + ico('vender') + 'Nova venda</a><button class="btn big" data-act="os-nova">' + ico('mais') + 'Nova OS</button>',
     vendas:'<a class="btn pri" href="#vender">' + ico('vender') + 'Nova venda</a>',
     os:'<button class="btn pri" data-act="os-nova">' + ico('mais') + 'Nova OS</button>',
     estoque:'<button class="btn pri" data-act="prod-novo">' + ico('mais') + 'Novo produto</button>',
@@ -537,51 +541,61 @@ function render() {
   })[view] || '';
   v.innerHTML = (R[view] || R.painel)();
   if (fid) { const e = document.getElementById(fid); if (e) { e.focus(); try { if (sel != null) e.setSelectionRange(sel, sel); } catch (x) {} } }
-  if (view === 'painel') drawChart();
+  if (view === 'painel' || view === 'relatorios') drawChart();
 }
 
 const R = {};
 
 /* Painel */
 R.painel = () => {
-  // compara com o mesmo período do mês passado (dia 1 até o mesmo dia)
-  const [ma] = mesRange(0), [pa, pb] = mesRange(-1);
-  const m = resultado(ma, Date.now() + 1), p = resultado(pa, Math.min(pb, pa + (Date.now() - ma) + 1));
+  // painel = acompanhamento do dia; mês, 30 dias e montagem ficam em Relatórios
+  const h0 = hoje0(), d = resultado(h0, h0 + DAY), ontem = resultado(h0 - DAY, h0);
   const abertas = S.os.filter(o => OS_STATUS.includes(o.status));
   const prontas = abertas.filter(o => o.status === 'Pronta');
-  const invest = S.despesas.filter(ehMontagem).reduce((s, d) => s + d.valor, 0);
-  const inicio = S.despesas.length ? Math.min(...S.despesas.map(d => d.data)) : Date.now();
-  const acum = resultado(0, Date.now() + DAY).lucro;
-  const pct = invest ? Math.max(0, Math.min(100, acum / invest * 100)) : 0;
-  const mesesAbertos = Math.max(1, (Date.now() - inicio) / (30 * DAY));
-  const ritmo = acum / mesesAbertos;
-  const faltam = invest - acum;
-  const prev = faltam <= 0 ? 'Investimento já recuperado.' : ritmo > 0 ? 'No ritmo atual, faltam cerca de ' + Math.ceil(faltam / ritmo) + ' meses.' : 'Ainda sem lucro acumulado para estimar.';
   const atras = abertas.filter(o => o.prazo && o.prazo < hoje0() && o.status !== 'Pronta');
   const falta = S.produtos.filter(baixo).sort((a, b) => a.estoque - b.estoque);
   const apg = ocorrencias(0).filter(o => !o.pago && dia0(o.venc) - hoje0() <= 7 * DAY).slice(0, 6);
-  return '<div class="kpis">' +
-    '<div class="kpi"><span>Faturamento do mês</span><b class="fig-n">' + brl(m.receita) + '</b>' + delta(m.receita, p.receita) + '</div>' +
-    '<div class="kpi"><span>Lucro do mês</span><b class="fig-n ' + (m.lucro < 0 ? 'down' : '') + '">' + brl(m.lucro) + '</b>' + delta(m.lucro, p.lucro) + '</div>' +
-    '<div class="kpi"><span>Ticket médio</span><b class="fig-n">' + brl(m.ticket) + '</b><small>' + m.atend + ' atendimentos no mês</small></div>' +
-    '<div class="kpi"><span>OS na bancada</span><b class="fig-n">' + abertas.length + '</b><small>' + prontas.length + ' prontas para retirar · ' + atras.length + ' atrasadas</small></div>' +
+  const vsOntem = (a, b) => '<small>' + (b ? '<span class="' + (a >= b ? 'up' : 'down') + '">' + (a >= b ? '▲' : '▼') + '</span> ontem ' + brl(b) : 'ontem sem movimento') + '</small>';
+  return '<div class="kpis dia">' +
+    '<div class="kpi"><span>Faturamento do dia</span><b class="fig-n">' + brl(d.receita) + '</b>' + vsOntem(d.receita, ontem.receita) + '</div>' +
+    '<div class="kpi"><span>Lucro do dia</span><b class="fig-n ' + (d.lucro < 0 ? 'down' : '') + '">' + brl(d.lucro) + '</b><small>despesas do dia ' + brl(d.despesas) + '</small></div>' +
+    '<div class="kpi"><span>Ticket médio do dia</span><b class="fig-n">' + brl(d.ticket) + '</b><small>' + d.atend + ' atendimento' + (d.atend === 1 ? '' : 's') + ' hoje</small></div>' +
+    '<div class="kpi"><span>OS na bancada</span><b class="fig-n">' + abertas.length + '</b><small>' + prontas.length + ' prontas · ' + atras.length + ' atrasadas</small></div>' +
   '</div>' +
-  '<div class="cols">' +
-    '<div class="card"><h3>Entradas e despesas, últimos 30 dias <small>por dia</small></h3><div class="fig" id="chart"><svg id="chartSvg" role="img" aria-label="Gráfico diário de entradas e despesas"></svg></div><div class="legend"><span><i style="background:var(--brand2)"></i>Vendas e serviços</span><span><i style="background:var(--coral)"></i>Despesas do dia a dia</span></div></div>' +
-    '<div class="card payback"><h3>Retorno da montagem</h3><span class="fig-n">' + pct.toFixed(0) + '%</span><div class="meter"><b style="width:' + pct + '%"></b></div><p>' + brl(Math.max(0, acum)) + ' de lucro acumulado sobre ' + brl(invest) + ' investidos.</p><p>' + esc(prev) + '</p><p style="margin-top:12px"><a href="#despesas" style="color:var(--lime)">Ver gastos da montagem</a></p></div>' +
-  '</div>' +
-  '<div class="cols3">' +
-    '<div class="card"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Bancada <span class="pill ok">Prontas · ' + prontas.length + '</span>' + (atras.length ? '<span class="pill bad">Atrasadas · ' + atras.length + '</span>' : '') + '</h3><div class="list">' +
-      ([...prontas.map(o => [o, '']), ...atras.map(o => [o, '<span class="pill bad">Atrasada</span>'])].slice(0, 6).map(([o, pl]) => '<div class="li bk" data-act="os-abrir" data-id="' + esc(o.id) + '" style="cursor:pointer"><div><div class="t">#' + o.num + ' · ' + esc(o.aparelho) + ' ' + pl + '</div><div class="s">' + esc(o.clienteNome) + (num(o.adiantamento) ? ' · <b style="color:var(--warn)">falta ' + brl(faltaOS(o)) + '</b>' : num(o.valor) ? ' · ' + brl(o.valor) : '') + '</div></div><span class="bk-acts">' + contatoBtns(o) + '<button type="button" class="btn-ent" data-act="os-entregue" data-id="' + esc(o.id) + '" title="Marcar como entregue e pago"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Entregue</button></span></div>').join('') || '<div class="empty">Nada atrasado nem esperando retirada.</div>') +
-    '</div></div>' +
+  '<div class="card" style="margin-bottom:14px"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Bancada <span class="pill ok">Prontas · ' + prontas.length + '</span>' + (atras.length ? '<span class="pill bad">Atrasadas · ' + atras.length + '</span>' : '') + '<small style="margin-left:auto"><a href="#os" style="color:inherit">ver todas as OS</a></small></h3><div class="list">' +
+    ([...prontas.map(o => [o, '']), ...atras.map(o => [o, '<span class="pill bad">Atrasada</span>'])].slice(0, 8).map(([o, pl]) => '<div class="li bk" data-act="os-abrir" data-id="' + esc(o.id) + '" style="cursor:pointer"><div><div class="t">#' + o.num + ' · ' + esc(o.aparelho) + ' ' + pl + '</div><div class="s">' + esc(o.clienteNome) + (num(o.adiantamento) ? ' · <b style="color:var(--warn)">falta ' + brl(faltaOS(o)) + '</b>' : num(o.valor) ? ' · ' + brl(o.valor) : '') + '</div></div><span class="bk-acts">' + contatoBtns(o) + '<button type="button" class="btn-ent" data-act="os-entregue" data-id="' + esc(o.id) + '" title="Marcar como entregue e pago"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Entregue</button></span></div>').join('') || '<div class="empty">Nada atrasado nem esperando retirada.</div>') +
+  '</div></div>' +
+  '<div class="cols2">' +
     '<div class="card"><h3>Repor estoque <small>' + falta.length + ' itens</small></h3><div class="list">' +
       (falta.slice(0, 6).map(p => '<div class="li"><div class="pcell">' + thumb(p, 34) + '<div><div class="t">' + esc(p.nome) + '</div><div class="s">mínimo ' + (p.minimo || 0) + '</div></div></div><span class="pill ' + (p.estoque <= 0 ? 'bad' : 'warn') + '">' + (p.estoque <= 0 ? 'Zerado' : p.estoque + ' un.') + '</span></div>').join('') || '<div class="empty">Estoque em dia.</div>') +
     '</div></div>' +
     '<div class="card"><h3>Contas a pagar <small><a href="#despesas" style="color:inherit">próximos 7 dias</a></small></h3><div class="list">' +
       (apg.map(o => { const [t, c] = situacao(o); return '<div class="li"><div><div class="t">' + esc(o.nome) + ' · ' + brl(o.valor) + '</div><div class="s"><span class="pill ' + c + '">' + t + '</span></div></div><button class="btn sm" data-act="pagar" data-id="' + esc(o.id) + '">Pagar</button></div>'; }).join('') || '<div class="empty">Nenhuma conta vencendo.</div>') +
     '</div></div>' +
-  '</div>' + movimentosHoje();
+  '</div>' + movimentosHoje() +
+  '<div class="card" style="margin-top:14px"><h3>Entradas e despesas da semana <small>últimos 7 dias</small></h3><div class="fig" style="min-height:200px"><svg id="chartSvg" data-dias="7" role="img" aria-label="Gráfico de entradas e despesas dos últimos 7 dias"></svg></div><div class="legend"><span><i style="background:var(--brand2)"></i>Vendas e serviços</span><span><i style="background:var(--coral)"></i>Despesas do dia a dia</span></div></div>';
 };
+/* retorno do investimento da montagem (fica em Relatórios) */
+function retornoMontagem() {
+  const invest = S.despesas.filter(ehMontagem).reduce((s, d) => s + d.valor, 0);
+  const inicio = S.despesas.length ? Math.min(...S.despesas.map(d => d.data)) : Date.now();
+  const acum = resultado(0, Date.now() + DAY).lucro;
+  const pct = invest ? Math.max(0, Math.min(100, acum / invest * 100)) : 0;
+  const ritmo = acum / Math.max(1, (Date.now() - inicio) / (30 * DAY)), faltam = invest - acum;
+  const prev = faltam <= 0 ? 'Investimento já recuperado.' : ritmo > 0 ? 'No ritmo atual, faltam cerca de ' + Math.ceil(faltam / ritmo) + ' meses.' : 'Ainda sem lucro acumulado para estimar.';
+  return '<div class="card payback"><h3>Retorno da montagem</h3><span class="fig-n">' + pct.toFixed(0) + '%</span><div class="meter"><b style="width:' + pct + '%"></b></div><p>' + brl(Math.max(0, acum)) + ' de lucro acumulado sobre ' + brl(invest) + ' investidos.</p><p>' + esc(prev) + '</p><p style="margin-top:12px"><a href="#despesas" style="color:var(--lime)">Ver gastos da montagem</a></p></div>';
+}
+/* números do mês e gráfico de 30 dias (ficam em Relatórios) */
+function topoRelatorio() {
+  const [ma] = mesRange(0), [pa, pb] = mesRange(-1);
+  const m = resultado(ma, Date.now() + 1), p = resultado(pa, Math.min(pb, pa + (Date.now() - ma) + 1));
+  return '<div class="kpis">' +
+    '<div class="kpi"><span>Faturamento deste mês</span><b class="fig-n">' + brl(m.receita) + '</b>' + delta(m.receita, p.receita) + '</div>' +
+    '<div class="kpi"><span>Lucro deste mês</span><b class="fig-n ' + (m.lucro < 0 ? 'down' : '') + '">' + brl(m.lucro) + '</b>' + delta(m.lucro, p.lucro) + '</div>' +
+    '<div class="kpi"><span>Ticket médio deste mês</span><b class="fig-n">' + brl(m.ticket) + '</b><small>' + m.atend + ' atendimentos no mês</small></div>' +
+  '</div>' +
+  '<div class="cols"><div class="card"><h3>Entradas e despesas, últimos 30 dias <small>por dia</small></h3><div class="fig"><svg id="chartSvg" data-dias="30" role="img" aria-label="Gráfico diário de entradas e despesas"></svg></div><div class="legend"><span><i style="background:var(--brand2)"></i>Vendas e serviços</span><span><i style="background:var(--coral)"></i>Despesas do dia a dia</span></div></div>' + retornoMontagem() + '</div>';
+}
 /* movimentações de dinheiro do dia: vendas, OS entregues e despesas do dia a dia (montagem fica de fora) */
 function movimentosHoje() {
   const a = hoje0(), b = a + DAY, l = [];
@@ -596,8 +610,8 @@ function movimentosHoje() {
   l.sort((x, y) => y.t - x.t);
   const ent = l.filter(x => x.v > 0).reduce((s, x) => s + x.v, 0), sai = -l.filter(x => x.v < 0).reduce((s, x) => s + x.v, 0);
   const hm = ms => new Date(ms).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
-  return '<h3 style="margin:22px 0 10px;font-size:18px">Movimentações de hoje <small class="muted" style="font-size:14px;font-weight:400">vendas, serviços entregues e despesas do dia a dia</small></h3>' +
-    '<div class="kpis"><div class="kpi"><span>Entradas</span><b class="fig-n up">' + brl(ent) + '</b></div><div class="kpi"><span>Saídas</span><b class="fig-n down">' + brl(sai) + '</b></div><div class="kpi"><span>Saldo do dia</span><b class="fig-n ' + (ent - sai < 0 ? 'down' : '') + '">' + brl(ent - sai) + '</b><small>' + l.length + ' movimentações</small></div></div>' +
+  return '<h3 style="margin:22px 0 10px;font-size:18px">Movimentações de hoje <small class="muted" style="font-size:14px;font-weight:400">vendas, serviços, adiantamentos e despesas do dia a dia</small></h3>' +
+    '<p class="muted" style="margin:-4px 0 10px;font-size:14px">Entrou <b class="up">' + brl(ent) + '</b> · saiu <b class="down">' + brl(sai) + '</b> · saldo <b>' + brl(ent - sai) + '</b> · ' + l.length + ' movimentaç' + (l.length === 1 ? 'ão' : 'ões') + '</p>' +
     '<div class="tbl-wrap"><table class="stack"><thead><tr><th>Hora</th><th>Tipo</th><th>Descrição</th><th>Pagamento</th><th class="n">Valor</th></tr></thead><tbody>' +
     (l.map(x => '<tr><td>' + hm(x.t) + '</td><td><b>' + esc(x.tipo) + '</b>' + (x.canc ? ' <span class="pill bad">cancelada</span>' : '') + '</td><td>' + esc(x.desc) + '</td><td>' + esc(x.pag || '—') + '</td><td class="n ' + (x.v < 0 ? 'down' : 'up') + '">' + (x.v > 0 ? '+ ' : x.v < 0 ? '− ' : '') + brl(Math.abs(x.v)) + '</td></tr>').join('') ||
      '<tr><td colspan="5" class="empty">Nenhuma movimentação hoje ainda.</td></tr>') + '</tbody></table></div>';
@@ -607,15 +621,15 @@ function drawChart() {
   const s = $('#chartSvg'); if (!s) return;
   const draw = () => {
     const W = s.clientWidth, H = s.clientHeight; if (!W || !H) return;
-    const d0 = hoje0() - 29 * DAY, dias = [];
-    for (let i = 0; i < 30; i++) dias.push({k: dkey(d0 + i * DAY + 3600e3), t: d0 + i * DAY, r: 0, d: 0});
+    const N = +(s.dataset.dias || 30), d0 = hoje0() - (N - 1) * DAY, dias = [];
+    for (let i = 0; i < N; i++) dias.push({k: dkey(d0 + i * DAY + 3600e3), t: d0 + i * DAY, r: 0, d: 0});
     const idx = Object.fromEntries(dias.map((d, i) => [d.k, i]));
     S.vendas.forEach(v => { if (v.status !== 'cancelada' && idx[dkey(v.data)] != null) dias[idx[dkey(v.data)]].r += v.total; });
     S.os.forEach(o => { if (o.status === 'Entregue' && o.entregueEm && idx[dkey(o.entregueEm)] != null) dias[idx[dkey(o.entregueEm)]].r += num(o.valor); });
     S.despesas.forEach(x => { if (!ehMontagem(x) && idx[dkey(x.data)] != null) dias[idx[dkey(x.data)]].d += x.valor; });
     const mx = Math.max(100, ...dias.map(d => Math.max(d.r, d.d)));
     const step = mx > 2000 ? 1000 : mx > 800 ? 250 : 100, top = Math.ceil(mx / step) * step;
-    const L = 52, Rr = 8, T = 10, B = 26, w = W - L - Rr, h = H - T - B, bw = w / 30;
+    const L = 52, Rr = 8, T = 10, B = 26, w = W - L - Rr, h = H - T - B, bw = w / N;
     const y = v => T + h - v / top * h;
     let g = '';
     for (let v = 0; v <= top; v += step) { if (top / step > 5 && (v / step) % 2) continue; g += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="12" fill="var(--mute)">' + (v >= 1000 ? (v / 1000) + ' mil' : v) + '</text>'; }
@@ -623,8 +637,8 @@ function drawChart() {
       const x = L + i * bw;
       if (d.r) g += '<rect x="' + (x + bw * .14) + '" y="' + y(d.r) + '" width="' + Math.max(2, bw * .5) + '" height="' + (T + h - y(d.r)) + '" rx="2" fill="var(--brand2)"><title>' + fdata(d.t) + ': ' + brl(d.r) + '</title></rect>';
       if (d.d) g += '<rect x="' + (x + bw * .64) + '" y="' + y(d.d) + '" width="' + Math.max(2, bw * .24) + '" height="' + (T + h - y(d.d)) + '" rx="1.5" fill="var(--coral)"><title>Despesa ' + fdata(d.t) + ': ' + brl(d.d) + '</title></rect>';
-      const every = W < 520 ? 10 : 5;
-      if (i % every === 0 || i === 29) g += '<text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="12" fill="var(--mute)">' + (i === 29 ? 'hoje' : new Date(d.t).getDate() + '/' + (new Date(d.t).getMonth() + 1)) + '</text>';
+      const every = N <= 7 ? 1 : W < 520 ? 10 : 5;
+      if (i % every === 0 || i === N - 1) g += '<text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="12" fill="var(--mute)">' + (i === N - 1 ? 'hoje' : N <= 7 ? new Date(d.t).toLocaleDateString('pt-BR', {weekday: 'short'}).replace('.', '') + (W < 520 ? '' : ' ' + new Date(d.t).getDate()) : new Date(d.t).getDate() + '/' + (new Date(d.t).getMonth() + 1)) + '</text>';
     });
     s.innerHTML = g;
   };
@@ -810,7 +824,7 @@ R.relatorios = () => {
   const top = Object.entries(prod).sort((x, y) => y[1].r - x[1].r).slice(0, 8);
   const opts = []; for (let i = 0; i >= -11; i--) { const [x] = mesRange(i); opts.push('<option value="' + i + '" ' + (i === ui.rmes ? 'selected' : '') + '>' + MESES[new Date(x).getMonth()] + '/' + new Date(x).getFullYear() + '</option>'); }
   const line = (n, v, cls) => '<tr class="' + (cls || '') + '"><td>' + n + '</td><td class="n ' + (v < 0 ? 'down' : '') + '">' + brl(v) + '</td></tr>';
-  return '<div class="toolbar"><select id="rMes" data-ch="rmes" style="max-width:200px">' + opts.join('') + '</select><button class="btn" data-act="rel-copiar">Copiar resumo</button><button class="btn" data-act="rel-csv">Baixar planilha do mês</button></div>' +
+  return topoRelatorio() + '<h3 style="margin:22px 0 10px;font-size:18px">Resultado por mês</h3><div class="toolbar"><select id="rMes" data-ch="rmes" style="max-width:200px">' + opts.join('') + '</select><button class="btn" data-act="rel-copiar">Copiar resumo</button><button class="btn" data-act="rel-csv">Baixar planilha do mês</button></div>' +
   '<div class="cols"><div class="card"><h3>Resultado de ' + nomeMes + '</h3><div class="tbl-wrap" style="border:0"><table class="dre"><tbody>' +
     line('Vendas de produtos', r.vendas) + line('Serviços entregues (OS)', r.servicos) + line('Receita total', r.receita, 'sum') + line('(−) Custo dos produtos vendidos', -r.cmv) + line('(−) Custo das peças usadas', -r.pecasSo) + line('(−) Fretes das peças', -r.fretes) + line('Lucro bruto', r.bruto, 'sum') + line('(−) Despesas do dia a dia', -r.despesas) + line('Lucro líquido', r.lucro, 'sum') +
     '<tr><td class="muted">Margem líquida</td><td class="n muted">' + (r.receita ? (r.lucro / r.receita * 100).toFixed(1) : '0') + '%</td></tr><tr><td class="muted">Atendimentos · ticket médio</td><td class="n muted">' + r.atend + ' · ' + brl(r.ticket) + '</td></tr>' +
