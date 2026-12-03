@@ -263,6 +263,7 @@ const ICON = {
   clientes:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/>',
   despesas:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2M6 6V5a2 2 0 0 1 2-2h8"/>',
   relatorios:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  historico:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   ajustes:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   mais:'<path d="M12 5v14M5 12h14"/>'
 };
@@ -277,6 +278,7 @@ const VIEWS = [
   ['clientes','Clientes','Contatos e histórico de cada cliente'],
   ['despesas','Despesas','Montagem da loja e gastos do dia a dia'],
   ['relatorios','Relatórios','Resultado do mês, produtos e pagamentos'],
+  ['historico','Histórico','Tudo que foi lançado, alterado ou apagado (fica salvo na planilha)'],
   ['ajustes','Ajustes','Loja, dados e instalação']
 ];
 const OS_STATUS = ['Aberta','Em análise','Aguardando peça','Em reparo','Pronta'];
@@ -739,6 +741,37 @@ R.despesas = () => {
 };
 
 /* Relatórios */
+/* ---------- histórico (lido da aba Histórico da planilha) ---------- */
+const LOGS = {lista: [], at: 0, carregando: false, erro: '', total: 0};
+async function carregarLogs(forcar) {
+  if (LOGS.carregando || demo || !meta.url || !meta.chave) return;
+  if (!forcar && Date.now() - LOGS.at < 30000) return;
+  LOGS.at = Date.now();
+  if (!navigator.onLine) { LOGS.erro = 'Sem internet agora. O histórico fica salvo na planilha e aparece aqui quando a internet voltar.'; return schedule(); }
+  LOGS.carregando = true; schedule();
+  try {
+    const r = await chamarServidor({api: 'logs', chave: meta.chave, limite: 500});
+    if (!r.ok) throw new Error(r.erro || 'Erro no servidor');
+    LOGS.lista = r.logs || []; LOGS.total = r.total || LOGS.lista.length; LOGS.erro = '';
+  } catch (e) { LOGS.erro = 'Não consegui buscar o histórico: ' + e.message; }
+  LOGS.carregando = false; LOGS.at = Date.now(); schedule();
+}
+R.historico = () => {
+  setTimeout(() => carregarLogs(false));
+  if (demo || !meta.url) return '<div class="card"><p class="empty">Ligue o app ao servidor (em Ajustes) para ver o histórico. Ele fica salvo na aba "Histórico" da planilha.</p></div>';
+  const pags = [...new Set(LOGS.lista.map(l => l.pagina))].sort();
+  const q = semAcento((ui.q.hist || '').toLowerCase());
+  const l = LOGS.lista.filter(x => (!ui.hpag || x.pagina === ui.hpag) && (!q || semAcento((x.registro + ' ' + x.desc + ' ' + x.acao).toLowerCase()).includes(q)));
+  const cor = a => a === 'Criou' ? 'ok' : a === 'Apagou' ? 'bad' : '';
+  return '<div class="toolbar"><select id="hPag" data-ch="hpag" style="max-width:220px"><option value="">Todas as páginas</option>' + pags.map(p => '<option ' + (p === ui.hpag ? 'selected' : '') + '>' + esc(p) + '</option>').join('') + '</select><input type="search" id="hQ" data-in="q.hist" placeholder="Buscar: nº, cliente, produto, valor…" value="' + esc(ui.q.hist || '') + '"><button class="btn" data-act="hist-atualizar">' + (LOGS.carregando ? 'Buscando…' : 'Atualizar') + '</button></div>' +
+  (LOGS.erro ? '<div class="banner" style="margin-bottom:12px"><span>' + esc(LOGS.erro) + '</span></div>' : '') +
+  (fila.length ? '<p class="muted" style="margin:0 0 10px">' + fila.length + ' alteração(ões) deste aparelho ainda vão subir: elas entram no histórico quando sincronizar.</p>' : '') +
+  '<p class="muted" style="margin:0 0 10px;font-size:13px">Mostrando as ' + LOGS.lista.length + ' mais recentes' + (LOGS.total > LOGS.lista.length ? ' de ' + LOGS.total : '') + '. O histórico completo fica na aba "Histórico" da planilha.</p>' +
+  '<div class="tbl-wrap"><table class="stack"><thead><tr><th>Data e hora</th><th>Página</th><th>Ação</th><th>Registro</th><th>O que mudou</th><th>Origem</th></tr></thead><tbody>' +
+  (l.map(x => '<tr><td style="white-space:nowrap">' + (x.t ? fdh(x.t) : '') + '</td><td>' + esc(x.pagina) + '</td><td><span class="pill ' + cor(x.acao) + '">' + esc(x.acao) + '</span></td><td><b>' + esc(x.registro) + '</b></td><td style="white-space:normal;max-width:520px">' + esc(x.desc) + '</td><td>' + esc(x.origem) + '</td></tr>').join('') ||
+   '<tr><td colspan="6" class="empty">' + (LOGS.carregando && !LOGS.lista.length ? 'Buscando o histórico…' : 'Nada registrado ainda. Daqui em diante, tudo que for lançado, alterado ou apagado aparece aqui.') + '</td></tr>') +
+  '</tbody></table></div>';
+};
 R.relatorios = () => {
   const [a, b] = mesRange(ui.rmes), r = resultado(a, b), nomeMes = MESES[new Date(a).getMonth()] + '/' + new Date(a).getFullYear();
   const meses = []; for (let i = -5; i <= 0; i++) { const [x, y] = mesRange(i); meses.push([MESES[new Date(x).getMonth()], resultado(x, y)]); }
@@ -1034,6 +1067,7 @@ document.addEventListener('click', async e => {
     case 'os-abrir': return modalOS(find('os'));
     case 'peca-add': { lerOSForm(); const p = S.produtos.find(x => x.id === $('#pecaSel').value); if (!p) return toast('Escolha uma peça.'); const j = edit.pecas.find(x => x.pid === p.id); if (j) j.qtd++; else edit.pecas.push({pid: p.id, nome: p.nome, qtd: 1, custo: p.custo, preco: p.preco}); return desenharOS(); }
     case 'peca-forn': { const nome = $('#pfNome').value.trim(), custo = num($('#pfCusto').value), forn = $('#pfForn').value.trim(), frete = num($('#pfFrete').value); if (!nome || !custo) return toast('Preencha a peça e o custo.'); lerOSForm(); edit.pecas.push({pid: '', nome, qtd: 1, custo, preco: custo, fornecedor: forn, frete, compradaEm: Date.now()}); return desenharOS(); }
+    case 'hist-atualizar': return carregarLogs(true);
     case 'peca-del': lerOSForm(); edit.pecas.splice(+el.dataset.k, 1); return desenharOS();
     case 'os-entregar': return salvarOS(true);
     case 'os-whats': { lerOSForm(); const o = edit; const st = o.status === 'Pronta' ? 'está pronto para retirada' : o.status === 'Entregue' ? 'foi entregue. Obrigado pela confiança' : 'está com a situação: ' + o.status; return copiar('Olá, ' + o.clienteNome.split(' ')[0] + '! Aqui é da ' + cfg().nome + '. Seu ' + o.aparelho + ' (OS #' + o.num + ') ' + st + '.' + (num(o.valor) ? ' Valor: ' + brl(o.valor) + '.' : ''), 'Mensagem copiada: cole no WhatsApp do cliente.'); }
