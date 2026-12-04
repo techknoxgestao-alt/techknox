@@ -301,6 +301,15 @@ const OS_STATUS = ['Aguardando peça','Em reparo','Pronta'];
 /* situações antigas ('Aberta', 'Em análise') viram 'Em reparo' */
 const normOS = o => { if (o && (o.status === 'Aberta' || o.status === 'Em análise')) o.status = 'Em reparo'; return o; };
 const PAGS = ['Pix','Dinheiro','Débito','Crédito'];
+/* categorias fixas do estoque (mesma lista no servidor, que organiza a aba Produtos nessa ordem) */
+const CATS_PROD = ['Celulares','Capinhas e películas','Carregadores e cabos','Fones de ouvido','Caixas de som','Chips, cartões e pendrives','Acessórios','Peças de reparo','Outros'];
+const CAT_PALAVRAS = [['Caixas de som',['caixa de som','caixinha','speaker']],['Fones de ouvido',['fone','headset','earbud','airpod']],['Capinhas e películas',['capinha','capa ','pelicula','case ']],['Carregadores e cabos',['carregador','cabo','fonte','adaptador','turbo']],['Chips, cartões e pendrives',['chip','cartao','pendrive','pen drive','memoria','micro sd']],['Peças de reparo',['tela ','display','bateria','conector','flex','tampa']],['Acessórios',['suporte','pop socket','smartwatch','relogio','mouse','teclado','controle','anel']],['Celulares',['celular','smartphone','iphone','galaxy','redmi','xiaomi','motorola','moto ']]];
+function catAutoProd(nome) { const s = ' ' + semAcento(String(nome || '').toLowerCase()) + ' '; const c = CAT_PALAVRAS.find(([, ps]) => ps.some(p => s.includes(p))); return c ? c[0] : ''; }
+const ordemCat = c => { const i = CATS_PROD.indexOf(c); return i < 0 ? CATS_PROD.length - 1.5 : i; };
+/* categoria escrita à mão: primeira letra maiúscula; se for igual a uma da lista (sem acento/maiúscula), usa a da lista */
+const catDigitada = s => { s = String(s).trim().replace(/\s+/g, ' '); const k = semAcento(s.toLowerCase()); const ja = CATS_PROD.concat(S.produtos.map(p => p.cat || '')).find(c => c && semAcento(c.toLowerCase()) === k); return ja || s.charAt(0).toUpperCase() + s.slice(1); };
+const catsUsadas = () => { const u = new Set(S.produtos.map(p => p.cat || 'Outros')); const ext = [...u].filter(c => !CATS_PROD.includes(c)).sort(); return CATS_PROD.slice(0, -1).filter(c => u.has(c)).concat(ext, u.has('Outros') ? ['Outros'] : []); };
+const porCatNome = (a, b) => ordemCat(a.cat) - ordemCat(b.cat) || String(a.cat || '').localeCompare(String(b.cat || '')) || a.nome.localeCompare(b.nome);
 const COLS = ['produtos','clientes','vendas','os','despesas','contas','apagar','config'];
 const PAGS_DESP = ['Pix','Boleto','Dinheiro','Débito','Crédito','Transferência'];
 
@@ -660,7 +669,7 @@ function drawChart() {
 
 /* Vender (caixa) */
 R.vender = () => {
-  const cats = [...new Set(S.produtos.map(p => p.cat).filter(Boolean))].sort();
+  const cats = catsUsadas();
   const q = semAcento(pdv.q.toLowerCase());
   const lista = S.produtos.filter(p => (!pdv.cat || p.cat === pdv.cat) && (!q || semAcento((p.nome + ' ' + (p.sku || '')).toLowerCase()).includes(q))).sort((a, b) => a.nome.localeCompare(b.nome));
   const sub = cart.reduce((s, i) => s + i.preco * i.qtd, 0), desc = Math.min(num(pdv.desc), sub), total = sub - desc;
@@ -746,9 +755,9 @@ R.os = () => {
 
 /* Estoque */
 R.estoque = () => {
-  const cats = [...new Set(S.produtos.map(p => p.cat).filter(Boolean))].sort();
+  const cats = catsUsadas();
   const q = semAcento((ui.q.estoque || '').toLowerCase());
-  const l = S.produtos.filter(p => (!ui.cat || p.cat === ui.cat) && (ui.efil === 'todos' || (ui.efil === 'baixo' ? baixo(p) && p.estoque > 0 : p.estoque <= 0)) && (!q || semAcento((p.nome + ' ' + (p.sku || '')).toLowerCase()).includes(q))).sort((a, b) => a.nome.localeCompare(b.nome));
+  const l = S.produtos.filter(p => (!ui.cat || p.cat === ui.cat) && (ui.efil === 'todos' || (ui.efil === 'baixo' ? baixo(p) && p.estoque > 0 : p.estoque <= 0)) && (!q || semAcento((p.nome + ' ' + (p.sku || '')).toLowerCase()).includes(q))).sort(porCatNome);
   const un = S.produtos.reduce((s, p) => s + Math.max(0, p.estoque), 0), vc = S.produtos.reduce((s, p) => s + Math.max(0, p.estoque) * p.custo, 0), vv = S.produtos.reduce((s, p) => s + Math.max(0, p.estoque) * p.preco, 0);
   return '<div class="kpis"><div class="kpi"><span>Produtos cadastrados</span><b class="fig-n">' + S.produtos.length + '</b><small>' + un + ' unidades</small></div><div class="kpi"><span>Estoque a preço de custo</span><b class="fig-n">' + brl(vc) + '</b><small>dinheiro parado na prateleira</small></div><div class="kpi"><span>Se vender tudo</span><b class="fig-n">' + brl(vv) + '</b><small>' + brl(vv - vc) + ' de margem</small></div><div class="kpi"><span>Para repor</span><b class="fig-n ' + (S.produtos.filter(baixo).length ? 'down' : '') + '">' + S.produtos.filter(baixo).length + '</b><small>' + S.produtos.filter(p => p.estoque <= 0).length + ' zerados</small></div></div>' +
   '<div class="toolbar"><input type="search" id="eQ" data-in="q.estoque" placeholder="Buscar produto ou código" value="' + esc(ui.q.estoque || '') + '"><select id="eCat" data-ch="cat"><option value="">Todas as categorias</option>' + cats.map(c => '<option ' + (c === ui.cat ? 'selected' : '') + '>' + esc(c) + '</option>').join('') + '</select><div class="seg">' + [['todos','Todos'],['baixo','Baixo'],['zerado','Zerado']].map(([k, n]) => '<button data-act="efil" data-v="' + k + '" class="' + (ui.efil === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div></div>' +
@@ -959,14 +968,17 @@ function fotoPrevHTML(nome) { return fotoTemp && FOTO_OK.test(fotoTemp) ? '<img 
 function modalProduto(p) {
   const n = !p; p = p || {id: uid(), nome: '', cat: '', sku: '', custo: '', preco: '', estoque: '', minimo: 2};
   fotoTemp = p.foto || null;
-  const cats = [...new Set(S.produtos.map(x => x.cat).filter(Boolean))];
+  const extras = [...new Set(S.produtos.map(x => x.cat).concat(p.cat || []).filter(c => c && !CATS_PROD.includes(c)))].sort();
+  const opcCat = CATS_PROD.slice(0, -1).concat(extras, ['Outros']);
   const v = x => x === '' ? '' : esc(String(x).replace('.', ','));
   abrir(cab(n ? 'Novo produto' : 'Editar produto') + '<form class="grid" data-form="prod" data-id="' + esc(p.id) + '">' +
     '<div class="fotobox"><div class="fprev" id="fotoPrev">' + fotoPrevHTML(p.nome) + '</div><div class="grid" style="gap:8px"><button type="button" class="btn" data-act="foto-cam">Tirar foto</button><button type="button" class="btn" data-act="foto-arq">Escolher imagem</button>' + (p.foto ? '<button type="button" class="btn sm dan" data-act="foto-rem">Remover foto</button>' : '') + '</div></div>' +
-    '<label>Nome do produto<input name="nome" required placeholder="Ex.: Carregador turbo 20W Samsung" value="' + esc(p.nome) + '"></label>' +
+    '<div class="f2"><label>Nome do produto<input name="nome" required placeholder="Ex.: Carregador turbo 20W Samsung" value="' + esc(p.nome) + '" oninput="const s = this.form.cat; if (!s.dataset.mexeu) { const c = catAutoProd(this.value); if (c) s.value = c; }"></label>' +
+    '<label>Categoria<select name="cat" required onchange="this.dataset.mexeu = 1; const o = this.form.querySelector(\'.catOutro\'); o.hidden = this.value !== \'Outros\'; if (!o.hidden) o.querySelector(\'input\').focus()"><option value="">Escolha…</option>' + opcCat.map(c => '<option' + (c === p.cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label></div>' +
+    '<label class="catOutro" hidden>Qual categoria? (escreva o nome)<input name="catOutro" maxlength="40" placeholder="Ex.: Brinquedos, Papelaria"><span class="muted" style="font-size:12px">Deixe em branco para ficar só como Outros. Depois ela aparece na lista para escolher.</span></label>' +
     '<div class="f2"><label>Quanto custou cada (R$)<input name="custo" inputmode="decimal" placeholder="0,00" value="' + v(p.custo) + '"></label><label>Preço para o cliente (R$)<input name="preco" inputmode="decimal" placeholder="0,00" value="' + v(p.preco) + '"></label></div>' +
     '<div class="f2"><label>' + (n ? 'Quantidade que chegou' : 'Quantidade em estoque') + '<input name="estoque" type="number" step="1" placeholder="0" value="' + esc(p.estoque) + '"></label><div class="lucro" id="lucroInfo">Preencha custo e preço</div></div>' +
-    '<details' + (n ? '' : ' open') + '><summary>Mais opções</summary><div class="grid"><div class="f2"><label>Categoria<input name="cat" list="catList" placeholder="Ex.: Carregadores" value="' + esc(p.cat) + '"></label><label>Código / SKU<input name="sku" value="' + esc(p.sku || '') + '"></label></div><label>Avisar para repor quando chegar a<input name="minimo" type="number" min="0" step="1" value="' + (p.minimo || 0) + '"></label></div></details><datalist id="catList">' + cats.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
+    '<details' + (n ? '' : ' open') + '><summary>Mais opções</summary><div class="grid"><label>Código / SKU<input name="sku" value="' + esc(p.sku || '') + '"></label><label>Avisar para repor quando chegar a<input name="minimo" type="number" min="0" step="1" value="' + (p.minimo || 0) + '"></label></div></details>' +
     '<div class="row"><button class="btn pri" type="submit">Salvar produto</button>' + (n ? '' : '<button class="btn dan" type="button" data-act="prod-del" data-id="' + esc(p.id) + '">Excluir</button>') + '</div></form>');
   lucroInfo();
 }
@@ -1213,7 +1225,7 @@ async function importarCSV(txt) {
 function exemplos() {
   let sd = 7; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
   const now = Date.now(), D = n => now - n * DAY;
-  const P = [['Capinha anti-impacto iPhone 13','Capinhas',8,35,24,6],['Capinha silicone Galaxy A54','Capinhas',6,29,18,6],['Película 3D vidro iPhone','Películas',3,25,40,10],['Película privacidade Galaxy','Películas',4,30,12,8],['Carregador turbo 20W USB-C','Carregadores',22,69,9,5],['Cabo USB-C 1m reforçado','Cabos',7,29,31,10],['Cabo Lightning 1m','Cabos',8,35,4,8],['Fone Bluetooth TWS','Fones',38,99,7,3],['Bateria iPhone 11','Peças',85,180,3,2],['Tela Galaxy A32 com aro','Peças',160,320,2,2],['Conector de carga Moto G','Peças',12,60,15,5],['Suporte veicular magnético','Acessórios',14,45,0,3],['Power bank 10.000mAh','Acessórios',55,129,5,2],['Cartão de memória 64GB','Acessórios',24,59,8,4]];
+  const P = [['Capinha anti-impacto iPhone 13','Capinhas e películas',8,35,24,6],['Capinha silicone Galaxy A54','Capinhas e películas',6,29,18,6],['Película 3D vidro iPhone','Capinhas e películas',3,25,40,10],['Película privacidade Galaxy','Capinhas e películas',4,30,12,8],['Carregador turbo 20W USB-C','Carregadores e cabos',22,69,9,5],['Cabo USB-C 1m reforçado','Carregadores e cabos',7,29,31,10],['Cabo Lightning 1m','Carregadores e cabos',8,35,4,8],['Fone Bluetooth TWS','Fones de ouvido',38,99,7,3],['Bateria iPhone 11','Peças de reparo',85,180,3,2],['Tela Galaxy A32 com aro','Peças de reparo',160,320,2,2],['Conector de carga Moto G','Peças de reparo',12,60,15,5],['Suporte veicular magnético','Acessórios',14,45,0,3],['Power bank 10.000mAh','Acessórios',55,129,5,2],['Cartão de memória 64GB','Chips, cartões e pendrives',24,59,8,4]];
   const produtos = P.map((p, i) => ({id: 'ex-p' + i, nome: p[0], cat: p[1], sku: 'TK-' + (101 + i), custo: p[2], preco: p[3], estoque: p[4], minimo: p[5], demo: true}));
   const C = [['Ana Paula Souza','(11) 95555-0101'],['Bruno Lima','(11) 95555-0102'],['Carla Mendes','(11) 95555-0103'],['Diego Rocha','(11) 95555-0104'],['Elaine Costa','(11) 95555-0105'],['Felipe Araújo','(11) 95555-0106']];
   const clientes = C.map((c, i) => ({id: 'ex-c' + i, nome: c[0], tel: c[1], obs: '', demo: true}));
@@ -1388,7 +1400,7 @@ document.addEventListener('submit', async e => {
   }
   if (t === 'prod') {
     const old = S.produtos.find(x => x.id === f.dataset.id);
-    const r = {...(old || {criado: Date.now()}), id: f.dataset.id, nome: d.nome.trim(), cat: d.cat.trim() || 'Geral', sku: d.sku.trim(), custo: num(d.custo), preco: num(d.preco), estoque: parseInt(d.estoque) || 0, minimo: parseInt(d.minimo) || 0};
+    const r = {...(old || {criado: Date.now()}), id: f.dataset.id, nome: d.nome.trim(), cat: (d.cat === 'Outros' && (d.catOutro || '').trim() ? catDigitada(d.catOutro) : d.cat) || catAutoProd(d.nome) || 'Outros', sku: d.sku.trim(), custo: num(d.custo), preco: num(d.preco), estoque: parseInt(d.estoque) || 0, minimo: parseInt(d.minimo) || 0};
     if (fotoTemp && FOTO_OK.test(fotoTemp)) r.foto = fotoTemp; else delete r.foto;
     if (!r.preco) return toast('Informe o preço para o cliente.');
     if (!old && demo) r.demo = true;
