@@ -362,8 +362,12 @@ async function sincronizar() {
   fila.forEach(m => { if (!m.mid) m.mid = uid() + uid(); }); IDB.set('fila', fila).catch(() => {});
   const envio = fila.slice();
   try {
-    const r = await chamarServidor({api: 'sync', chave: meta.chave, desde: meta.desde, mudancas: envio});
+    const r = await chamarServidor({api: 'sync', chave: meta.chave, desde: meta.desde, ger: meta.ger || '', mudancas: envio});
     if (!r.ok) throw new Error(r.erro || 'Erro no servidor');
+    if (r.reset) { /* o sistema foi zerado no servidor: joga fora a cópia deste aparelho e baixa tudo de novo */
+      const primeira = !meta.ger; COLS.forEach(c => S[c] = []); fila = []; meta.desde = 0; meta.ger = r.reset;
+      await Promise.all([IDB.set('S', clean(S)), IDB.set('fila', fila), IDB.set('meta', meta)]).catch(() => {});
+      sincronizando = false; schedule(); if (!primeira) toast('O sistema foi zerado. Começando do zero.'); return sincronizar(); }
     fila = fila.slice(envio.length);
     const pendId = new Set(fila.filter(m => m.op !== 'estoque').map(m => m.rec ? m.rec.id : m.id));
     const pendEst = {}; fila.filter(m => m.op === 'estoque').forEach(m => pendEst[m.id] = (pendEst[m.id] || 0) + m.delta);
