@@ -78,7 +78,21 @@ label{display:grid;gap:5px;font-size:14px;color:var(--mute);font-weight:500}
 .cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .stboxes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .stbox{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;cursor:pointer;text-align:left;border-left:5px solid var(--line)}.stbox span{font-size:14px;font-weight:600;color:var(--mute)}.stbox b{font-size:28px;line-height:1.1;margin-top:auto}.stbox.ok{border-left-color:var(--ok)}.stbox.warn{border-left-color:var(--warn)}.stbox.info{border-left-color:var(--brand2)}.stbox.on{outline:2px solid var(--brand2);background:var(--soft)}.stbox:hover{border-color:var(--brand2)}
-.pill.info{background:var(--soft);color:var(--brand2)}.pill.cobrar{background:var(--coral);color:#fff;font-weight:800;letter-spacing:.2px}.os-din{margin-top:2px}
+.pill.info{background:var(--soft);color:var(--brand2)}
+.servs{display:grid;gap:8px}.servs .lbl{font-size:14px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative;display:inline-flex;cursor:pointer}
+.chip input{position:absolute;opacity:0;width:1px;height:1px}
+.chip span{padding:9px 14px;border:1.5px solid var(--line);border-radius:999px;font-size:14px;font-weight:600;transition:background .15s,border-color .15s}
+.chip input:checked+span{background:var(--brand);border-color:var(--brand);color:#fff}
+.chip input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.osfotos{display:flex;flex-wrap:wrap;gap:10px}
+.osf{position:relative;width:104px;display:grid;gap:4px}
+.osf img{width:104px;height:104px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}
+.osf small{font-size:11px;color:var(--muted, #888);line-height:1.2}
+.osf-x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:13px;cursor:pointer}
+.osf.add{height:104px;border:1.5px dashed var(--line);border-radius:10px;background:transparent;color:inherit;font-size:24px;cursor:pointer;display:grid;place-content:center;gap:2px;text-align:center}
+.osf.add span{font-size:12px;font-weight:600}.pill.cobrar{background:var(--coral);color:#fff;font-weight:800;letter-spacing:.2px}.os-din{margin-top:2px}
 .cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 #topAct .btn.big{text-decoration:none;min-height:58px;padding:12px 26px;font-size:18px;border-radius:14px;justify-content:center}#topAct .btn.big svg{width:24px;height:24px}
 .fig{position:relative;min-height:240px}
@@ -251,6 +265,8 @@ table{font-size:13px}th,td{padding:7px 6px}
 <input type="file" id="csvFile" accept=".csv,text/csv" hidden>
 <input type="file" id="fotoCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="fotoArq" accept="image/png,image/jpeg,image/webp" hidden>
+<input type="file" id="osFotoCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="osFotoGal" accept="image/*" multiple hidden>
 <input type="file" id="jsonFile" accept=".json,application/json" hidden>
 
 <script>
@@ -569,7 +585,7 @@ function render() {
     painel:'<a class="btn pri big" href="#vender">' + ico('vender') + 'Nova venda</a><button class="btn big" data-act="os-nova">' + ico('mais') + 'Nova OS</button>',
     vendas:'<a class="btn pri" href="#vender">' + ico('vender') + 'Nova venda</a>',
     os:'<button class="btn pri" data-act="os-nova">' + ico('mais') + 'Nova OS</button>',
-    estoque:'<button class="btn pri" data-act="prod-novo">' + ico('mais') + 'Novo produto</button>',
+    estoque:'<button class="btn" data-act="pel-nova">' + ico('mais') + 'Película</button><button class="btn pri" data-act="prod-novo">' + ico('mais') + 'Novo produto</button>',
     clientes:'<button class="btn pri" data-act="cli-novo">' + ico('mais') + 'Novo cliente</button>',
     despesas:'<button class="btn" data-act="boleto-novo">' + ico('mais') + 'Boleto / conta avulsa</button><button class="btn pri" data-act="conta-nova">' + ico('mais') + 'Nova conta fixa</button>'
   })[view] || '';
@@ -690,11 +706,11 @@ R.vender = () => {
   const sub = cart.reduce((s, i) => s + i.preco * i.qtd, 0), desc = Math.min(num(pdv.desc), sub), total = sub - desc;
   const troco = pdv.pag === 'Dinheiro' && num(pdv.recebido) > 0 ? num(pdv.recebido) - total : null;
   return '<div class="pdv"><div>' +
-    '<div class="toolbar"><input type="search" id="pdvQ" data-in="pdv.q" placeholder="Buscar produto ou código" value="' + esc(pdv.q) + '"><select id="pdvCat" data-ch="pdv.cat"><option value="">Todas as categorias</option>' + cats.map(c => '<option ' + (c === pdv.cat ? 'selected' : '') + '>' + esc(c) + '</option>').join('') + '</select><button class="btn" data-act="avulso">' + ico('mais') + 'Item avulso</button></div>' +
+    '<div class="toolbar"><input type="search" id="pdvQ" data-in="pdv.q" placeholder="Buscar produto ou código" value="' + esc(pdv.q) + '"><select id="pdvCat" data-ch="pdv.cat"><option value="">Todas as categorias</option>' + cats.map(c => '<option ' + (c === pdv.cat ? 'selected' : '') + '>' + esc(c) + '</option>').join('') + '</select><button class="btn" data-act="pel-troca">' + ico('mais') + 'Troca de película</button><button class="btn" data-act="avulso">' + ico('mais') + 'Item avulso</button></div>' +
     '<div class="pgrid">' + (lista.map(p => '<button class="pcard" data-act="cart-add" data-id="' + esc(p.id) + '" ' + (p.estoque <= 0 ? 'disabled' : '') + '><span class="pc-top">' + thumb(p, 44) + '<span class="t">' + esc(p.nome) + '</span></span><span class="e">' + esc(p.cat || '') + ' · ' + (p.estoque <= 0 ? 'sem estoque' : p.estoque + ' em estoque') + '</span><span class="p">' + brl(p.preco) + '</span></button>').join('') || '<div class="empty">Nenhum produto encontrado. Cadastre em Estoque ou use Item avulso.</div>') + '</div>' +
   '</div>' +
   '<aside class="till"><h3>Venda atual</h3><div class="items">' +
-    (cart.map((i, k) => '<div class="it"><div><div>' + esc(i.nome) + '</div><small>' + brl(i.preco) + ' cada</small></div><div class="qty"><button data-act="cart-menos" data-k="' + k + '" aria-label="Diminuir">−</button><b class="mono" style="min-width:22px;text-align:center">' + i.qtd + '</b><button data-act="cart-mais" data-k="' + k + '" aria-label="Aumentar">+</button></div></div>').join('') || '<div class="empty">Toque nos produtos para adicionar.</div>') +
+    (cart.map((i, k) => i.troca ? '<div class="it"><div><div>' + esc(i.nome) + '</div><small>' + i.qtd + (i.qtd > 1 ? ' películas usadas' : ' película usada') + ' · cobrado ' + brl(i.preco * i.qtd) + '</small></div><div class="qty"><button data-act="cart-tirar" data-k="' + k + '" aria-label="Tirar da venda">✕</button></div></div>' : '<div class="it"><div><div>' + esc(i.nome) + '</div><small>' + brl(i.preco) + ' cada</small></div><div class="qty"><button data-act="cart-menos" data-k="' + k + '" aria-label="Diminuir">−</button><b class="mono" style="min-width:22px;text-align:center">' + i.qtd + '</b><button data-act="cart-mais" data-k="' + k + '" aria-label="Aumentar">+</button></div></div>').join('') || '<div class="empty">Toque nos produtos para adicionar.</div>') +
   '</div>' +
   '<div class="f2"><label>Desconto (R$)<input id="pdvDesc" data-in="pdv.desc" inputmode="decimal" value="' + esc(pdv.desc) + '" placeholder="0,00"></label><label>Cliente<select id="pdvCli" data-ch="pdv.cliente"><option value="">Não informado</option>' + [...S.clientes].sort((a, b) => a.nome.localeCompare(b.nome)).map(c => '<option value="' + esc(c.id) + '" ' + (c.id === pdv.cliente ? 'selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></label></div>' +
   '<div class="seg" role="group" aria-label="Forma de pagamento">' + PAGS.map(p => '<button data-act="pdv-pag" data-v="' + p + '" class="' + (p === pdv.pag ? 'on' : '') + '">' + p + '</button>').join('') + '</div>' +
@@ -705,7 +721,7 @@ R.vender = () => {
 };
 async function finalizar() {
   if (!cart.length) return toast('Adicione pelo menos um item.');
-  for (const i of cart) { const p = S.produtos.find(x => x.id === i.pid); if (i.pid && (!p || p.estoque < i.qtd)) return toast('Estoque insuficiente de ' + i.nome + '.'); }
+  for (const i of cart) { const p = S.produtos.find(x => x.id === i.pid); const q = cart.filter(x => x.pid && x.pid === i.pid).reduce((s, x) => s + x.qtd, 0); if (i.pid && (!p || p.estoque < q)) return toast('Estoque insuficiente de ' + (p ? p.nome : i.nome) + '.'); }
   const sub = cart.reduce((s, i) => s + i.preco * i.qtd, 0), desc = Math.min(num(pdv.desc), sub);
   const v = {id: uid(), num: nextNum('vendas', 0), data: Date.now(), itens: cart.map(i => ({...i})), subtotal: sub, desconto: desc, total: sub - desc, pagamento: pdv.pag, clienteId: pdv.cliente, clienteNome: clienteNome(pdv.cliente), status: 'ok'};
   if (demo) v.demo = true;
@@ -1050,6 +1066,52 @@ function modalOS(o) {
   edit._novo = n;
   desenharOS();
 }
+/* ---------- serviço a ser executado (fica no campo defeito, separado por vírgula) ---------- */
+const SERVICOS = ['Troca de tela', 'Troca de câmera', 'Troca de subplaca', 'Troca de tampa traseira', 'Troca de botão / biometria'];
+function servicosDe(txt) {
+  const partes = String(txt || '').split(/\s*,\s*/).filter(Boolean);
+  return {sel: partes.filter(p => SERVICOS.includes(p)), outro: partes.filter(p => !SERVICOS.includes(p)).join(', ')};
+}
+function servicosHTML(txt) {
+  const sv = servicosDe(txt);
+  return '<div class="servs"><span class="lbl">Serviço a ser executado <small class="muted">(pode marcar mais de um)</small></span><div class="chips">' +
+    SERVICOS.map(s => '<label class="chip"><input type="checkbox" name="serv" value="' + esc(s) + '"' + (sv.sel.includes(s) ? ' checked' : '') + '><span>' + esc(s) + '</span></label>').join('') +
+    '<label class="chip"><input type="checkbox" name="serv" value="Outros"' + (sv.outro ? ' checked' : '') + ' onchange="const i=this.form.servOutro;i.hidden=!this.checked;if(this.checked)i.focus()"><span>Outros</span></label></div>' +
+    '<input name="servOutro" placeholder="Qual serviço? (escreva)" value="' + esc(sv.outro) + '"' + (sv.outro ? '' : ' hidden') + '></div>';
+}
+/* ---------- fotos do aparelho na OS (até 5): sobem para o Drive com o número da OS ---------- */
+const MAX_FOTOS_OS = 5;
+const FOTO_OS_OK = /^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+|https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+)$/;
+function fotosOSHTML(o) {
+  const fs = (o.fotos || []).filter(f => FOTO_OS_OK.test(f.u || ''));
+  return '<div class="card" style="padding:12px"><h3 style="font-size:16px">Fotos do aparelho <small>' + fs.length + ' de ' + MAX_FOTOS_OS + ' · ficam no Drive com o #' + o.num + '</small></h3><div class="osfotos">' +
+    fs.map((f, k) => '<div class="osf">' + (f.id ? '<a href="https://drive.google.com/file/d/' + esc(f.id) + '/view" target="_blank" rel="noopener" data-direto title="Abrir no Drive">' : '') + '<img src="' + f.u + '" alt="Foto ' + (k + 1) + '">' + (f.id ? '</a>' : '') + '<small>' + fdh(f.t) + (f.id ? '' : ' · ainda não subiu') + '</small><button type="button" class="osf-x" data-act="osfoto-del" data-k="' + k + '" aria-label="Tirar foto">✕</button></div>').join('') +
+    (fs.length < MAX_FOTOS_OS ? '<button type="button" class="osf add" data-act="osfoto-cam">📷<span>Tirar foto</span></button><button type="button" class="osf add" data-act="osfoto-gal">🖼️<span>Da galeria</span></button>' : '') +
+    '</div></div>';
+}
+/** diminui a foto do aparelho (lado maior 1280px) para subir rápido sem perder detalhe */
+function reduzirFoto(file, max) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', .8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('imagem inválida')); };
+    img.src = url;
+  });
+}
+async function addFotosOS(files) {
+  if (!edit || !files.length) return;
+  lerOSForm(); edit.fotos = (edit.fotos || []).filter(f => FOTO_OS_OK.test(f.u || ''));
+  const cabe = MAX_FOTOS_OS - edit.fotos.length; if (cabe <= 0) return toast('Já tem ' + MAX_FOTOS_OS + ' fotos nesta OS.');
+  const lista = [...files].slice(0, cabe);
+  for (const f of lista) { try { edit.fotos.push({u: await reduzirFoto(f, 1280), t: f.lastModified && Math.abs(Date.now() - f.lastModified) < 400 * DAY ? f.lastModified : Date.now()}); } catch (e) { toast('Não consegui ler uma das imagens.'); } }
+  if (files.length > cabe) toast('Só cabem ' + MAX_FOTOS_OS + ' fotos por OS: adicionei ' + lista.length + '.');
+  redesenharOS();
+}
 function fornecedoresConhecidos() {
   const s = new Set();
   S.os.forEach(o => (o.pecas || []).forEach(p => p.fornecedor && s.add(p.fornecedor)));
@@ -1068,7 +1130,8 @@ function desenharOS(semFoco) {
   abrir('<div class="savebar"><button class="btn pri" type="submit" form="osForm">Salvar</button>' + (o.status !== 'Entregue' ? '<button class="btn" type="button" data-act="os-entregar">Finalizado e entregue</button>' : '') + '<button class="x" type="button" data-act="fechar" aria-label="Fechar" style="margin-left:auto">✕</button></div><header><h2>' + (o._novo ? 'Nova OS' : 'OS') + ' #' + o.num + '</h2></header>' + '<form class="grid" data-form="os" id="osForm">' +
     '<div class="f2"><label>Cliente<input name="clienteNome" list="cliList" required value="' + esc(o.clienteNome) + '"></label><label>Telefone<input name="tel" inputmode="tel" value="' + esc(o.tel || '') + '"></label></div><datalist id="cliList">' + S.clientes.map(c => '<option value="' + esc(c.nome) + '">').join('') + '</datalist>' +
     '<div class="f2"><label>Aparelho<input name="aparelho" required placeholder="Ex.: iPhone 11" value="' + esc(o.aparelho) + '"></label><label>Senha / padrão<input name="senha" value="' + esc(o.senha || '') + '"></label></div>' +
-    '<label>Defeito relatado<input name="defeito" required value="' + esc(o.defeito) + '"></label>' +
+    servicosHTML(o.defeito) +
+    fotosOSHTML(o) +
     '<div class="f2"><label>Situação<select name="status">' + [...OS_STATUS, 'Entregue', 'Cancelada'].map(s => '<option ' + (s === o.status ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></label><label>Prazo<input name="prazo" type="date" value="' + prazo + '"></label></div>' +
     '<div class="f2"><label>Valor do serviço (R$)<input name="valor" inputmode="decimal" oninput="osFalta()" value="' + esc(String(o.valor || '').replace('.', ',')) + '"></label><label>Pagamento na entrega<select name="pagamento">' + PAGS.map(p => '<option ' + (p === o.pagamento ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
     '<div class="f2"><label>Adiantamento (R$)<input name="adiantamento" inputmode="decimal" oninput="osFalta()" placeholder="0,00 se não deixou" value="' + esc(num(o.adiantamento) ? String(o.adiantamento).replace('.', ',') : '') + '"></label><label>Pagou o adiantamento no<select name="adiantPag">' + PAGS.map(p => '<option ' + (p === (o.adiantPag || 'Pix') ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
@@ -1078,7 +1141,7 @@ function desenharOS(semFoco) {
       '</div><div class="row" style="margin-top:8px;flex-wrap:nowrap"><select id="pecaSel"><option value="">Escolher peça do estoque…</option>' + [...S.produtos].sort((a, b) => a.nome.localeCompare(b.nome)).map(p => '<option value="' + esc(p.id) + '">' + esc(p.nome) + ' (' + p.estoque + ')</option>').join('') + '</select><button type="button" class="btn sm" data-act="peca-add">Adicionar</button></div>' +
       '<div class="s muted" style="margin-top:10px">Ou peça comprada no fornecedor (não mexe no estoque):</div>' +
       '<div class="row" style="margin-top:6px;flex-wrap:wrap" onkeydown="if(event.key===\'Enter\'){event.preventDefault();this.querySelector(\'button\').click()}"><input id="pfNome" placeholder="Peça (ex.: Tela iPhone 11)" style="flex:2 1 160px"><input id="pfCusto" inputmode="decimal" placeholder="Custo R$" style="flex:1 1 80px"><select id="pfFornSel" style="flex:1 1 150px" onchange="var i=document.getElementById(\'pfForn\');i.hidden=this.value!==\'__outro\';if(!i.hidden)i.focus()"><option value="">Fornecedor…</option>' + fornecedoresLista().map(f => '<option>' + esc(f) + '</option>').join('') + '<option value="__outro">Outro (digitar)</option></select><input id="pfForn" hidden placeholder="Nome do fornecedor" style="flex:1 1 140px"><input id="pfFrete" inputmode="decimal" placeholder="Frete R$" title="Motoboy, táxi… (deixe vazio se não teve)" style="flex:1 1 150px"><button type="button" class="btn sm" data-act="peca-forn">Adicionar</button></div></div>' +
-    '<label>Observações internas<textarea name="obs">' + esc(o.obs || '') + '</textarea></label>' +
+    '<label>Observação interna / o que o cliente informou<textarea name="obs" placeholder="Ex.: cliente disse que caiu no chão e a tela ficou preta">' + esc(o.obs || '') + '</textarea></label>' +
     '<div class="row"><button class="btn" type="button" data-act="os-whats">Copiar mensagem p/ WhatsApp</button>' + (o._novo ? '' : '<button class="btn dan" type="button" data-act="os-del">Excluir</button>') + '</div></form>', false, semFoco);
 }
 /* adiantamento: quanto o cliente já deixou e quanto falta receber na entrega */
@@ -1098,7 +1161,9 @@ function redesenharOS() {
 function lerOSForm() {
   const f = modal.querySelector('form[data-form=os]'); if (!f) return;
   const d = Object.fromEntries(new FormData(f));
-  Object.assign(edit, {clienteNome: d.clienteNome.trim(), tel: d.tel, aparelho: d.aparelho, senha: d.senha, defeito: d.defeito, status: d.status, valor: num(d.valor), pagamento: d.pagamento, obs: d.obs, prazo: d.prazo ? new Date(d.prazo + 'T12:00').getTime() : null});
+  const servs = new FormData(f).getAll('serv').filter(s => s !== 'Outros');
+  if (f.querySelector('input[name=serv][value=Outros]')?.checked && (d.servOutro || '').trim()) servs.push(d.servOutro.trim());
+  Object.assign(edit, {clienteNome: d.clienteNome.trim(), tel: d.tel, aparelho: d.aparelho, senha: d.senha, defeito: servs.join(', '), status: d.status, valor: num(d.valor), pagamento: d.pagamento, obs: d.obs, prazo: d.prazo ? new Date(d.prazo + 'T12:00').getTime() : null});
   const ad = num(d.adiantamento);
   if (ad > 0) { if (!edit.adiantEm || num(edit.adiantamento) !== ad) edit.adiantEm = edit.adiantEm || Date.now(); edit.adiantamento = ad; edit.adiantPag = d.adiantPag; }
   else { delete edit.adiantamento; delete edit.adiantPag; delete edit.adiantEm; }
@@ -1160,6 +1225,7 @@ async function salvarOS(entregar) {
   lerOSForm();
   const o = edit;
   if (!o.clienteNome || !o.aparelho) return toast('Preencha cliente e aparelho.');
+  if (!o.defeito) return toast('Escolha o serviço a ser executado (ou marque Outros e escreva).');
   if (entregar && !o._pagoOk) { if (!num(o.valor)) return toast('Coloque o valor do serviço antes de entregar.'); return modalEntrega(o, 'os-final-pag'); }
   delete o._pagoOk;
   let c = S.clientes.find(x => x.nome.toLowerCase() === o.clienteNome.toLowerCase());
@@ -1181,6 +1247,39 @@ async function salvarOS(entregar) {
 }
 function modalDespesa(d) {
   abrir(cab('Editar despesa') + '<form class="grid" data-form="desp-edit" data-id="' + esc(d.id) + '"><label>Item<input name="item" required value="' + esc(d.item) + '"></label><div class="f2"><label>Valor (R$)<input name="valor" inputmode="decimal" value="' + esc(String(d.valor).replace('.', ',')) + '"></label><label>Data<input name="data" type="date" value="' + dkey(d.data) + '"></label></div><div class="f2"><label>Categoria<input name="cat" value="' + esc(d.cat) + '"></label><label>Pagamento<input name="pagamento" value="' + esc(d.pagamento || '') + '"></label></div><label>Tipo<select name="tipo"><option ' + (ehMontagem(d) ? 'selected' : '') + '>Montagem</option><option ' + (!ehMontagem(d) ? 'selected' : '') + '>Dia a dia</option></select></label><div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn dan" type="button" data-act="desp-del" data-id="' + esc(d.id) + '">Excluir</button></div></form>');
+}
+/* ---------- películas: cadastro rápido no estoque e troca de película no caixa ---------- */
+const ehPelicula = p => p.pelicula || semAcento(String(p.nome || '').toLowerCase()).includes('pelicula');
+function modalPelicula() {
+  abrir(cab('Nova película') + '<p class="muted" style="margin:0">Entra no estoque em Capinhas e películas, sem foto.</p><form class="grid" data-form="pel"><label>Qual película<input name="nome" required placeholder="Ex.: Película 3D iPhone 13"></label>' +
+    '<div class="f2"><label>Quanto custou cada (R$)<input name="custo" inputmode="decimal" placeholder="0,00"></label><label>Valor para o cliente (R$)<input name="preco" inputmode="decimal" required placeholder="0,00"></label></div>' +
+    '<div class="f2"><label>Quantidade que chegou<input name="estoque" type="number" min="0" step="1" value="1"></label><label>Avisar para repor quando chegar a<input name="minimo" type="number" min="0" step="1" value="3"></label></div>' +
+    '<div><button class="btn pri" type="submit">Salvar película</button></div></form>', true);
+}
+async function salvarPelicula(f, d) {
+  const nome = d.nome.trim(), preco = num(d.preco); if (!nome) return toast('Escreva qual é a película.'); if (!(preco > 0)) return toast('Coloque o valor para o cliente.');
+  const r = {id: uid(), criado: Date.now(), nome, cat: 'Capinhas e películas', pelicula: true, sku: '', custo: num(d.custo), preco, estoque: parseInt(d.estoque) || 0, minimo: parseInt(d.minimo) || 0};
+  if (demo) r.demo = true;
+  fechar(); await put('produtos', r); toast(nome + ' salva no estoque.');
+}
+function modalTroca() {
+  const ps = S.produtos.filter(ehPelicula).sort((a, b) => a.nome.localeCompare(b.nome));
+  if (!ps.length) return abrir(cab('Troca de película') + '<p style="margin:0">Nenhuma película cadastrada no estoque ainda.</p><div class="row"><button class="btn pri" data-act="pel-nova">Cadastrar película</button></div>', true);
+  const p0 = ps.find(p => p.estoque > 0) || ps[0];
+  abrir(cab('Troca de película') + '<form class="grid" data-form="troca">' +
+    '<label>Película usada<select name="pid" onchange="const o=this.selectedOptions[0];this.form.valor.value=o.dataset.preco;this.form.usadas.max=o.dataset.est">' + ps.map(p => '<option value="' + esc(p.id) + '" data-preco="' + String(num(p.preco).toFixed(2)).replace('.', ',') + '" data-est="' + p.estoque + '"' + (p === p0 ? ' selected' : '') + (p.estoque <= 0 ? ' disabled' : '') + '>' + esc(p.nome) + ' · ' + brl(p.preco) + ' · ' + (p.estoque > 0 ? p.estoque + ' em estoque' : 'sem estoque') + '</option>').join('') + '</select></label>' +
+    '<div class="f2"><label>Quantas películas usou<input name="usadas" type="number" min="1" step="1" max="' + p0.estoque + '" value="1"></label><label>Valor cobrado do cliente (R$)<input name="valor" inputmode="decimal" required value="' + String(num(p0.preco).toFixed(2)).replace('.', ',') + '"></label></div>' +
+    '<p class="muted" style="font-size:13px;margin:0">Se quebrou uma película na colocação, coloque quantas usou no total: todas saem do estoque e o custo entra no lucro, mas o cliente paga só o valor cobrado.</p>' +
+    '<div><button class="btn pri" type="submit">Adicionar à venda</button></div></form>', true);
+}
+function addTroca(d) {
+  const p = S.produtos.find(x => x.id === d.pid); if (!p) return toast('Escolha a película.');
+  const usadas = Math.max(1, parseInt(d.usadas) || 1), total = num(d.valor);
+  const jaNoCarrinho = cart.filter(x => x.pid === p.id).reduce((s, x) => s + x.qtd, 0);
+  if (usadas + jaNoCarrinho > p.estoque) return toast('Só tem ' + p.estoque + ' dessa película no estoque.');
+  if (!(total > 0)) return toast('Coloque o valor cobrado do cliente.');
+  cart.push({pid: p.id, nome: 'Troca de película · ' + p.nome, preco: total / usadas, custo: p.custo, qtd: usadas, troca: true});
+  fechar(); schedule(); toast('Troca de película adicionada: ' + brl(total) + '.');
 }
 function modalAvulso() {
   abrir(cab('Item avulso') + '<form class="grid" data-form="avulso"><label>Descrição<input name="nome" required placeholder="Ex.: Troca de película (mão de obra)"></label><div class="f2"><label>Preço (R$)<input name="preco" inputmode="decimal" required></label><label>Quantidade<input name="qtd" type="number" min="1" value="1"></label></div><div><button class="btn pri" type="submit">Adicionar à venda</button></div></form>', true);
@@ -1303,8 +1402,8 @@ document.addEventListener('click', async e => {
     case 'backup-baixar': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'})); a.download = 'backup-techknox-' + dkey(Date.now()) + '.json'; a.click(); return toast('Backup baixado.'); }
     case 'backup-importar': return $('#jsonFile').click();
     case 'foto-tirar': return tirarFotoWebcam();
-    case 'cart-add': { const p = find('produtos'); const i = cart.find(x => x.pid === p.id); if (i) { if (i.qtd < p.estoque) i.qtd++; else toast('Só tem ' + p.estoque + ' em estoque.'); } else cart.push({pid: p.id, nome: p.nome, preco: p.preco, custo: p.custo, qtd: 1}); return schedule(); }
-    case 'cart-mais': { const i = cart[+el.dataset.k]; const p = S.produtos.find(x => x.id === i.pid); if (!p || i.qtd < p.estoque) i.qtd++; else toast('Só tem ' + p.estoque + ' em estoque.'); return schedule(); }
+    case 'cart-add': { const p = find('produtos'); const i = cart.find(x => x.pid === p.id && !x.troca); if (i) { if (i.qtd < p.estoque) i.qtd++; else toast('Só tem ' + p.estoque + ' em estoque.'); } else cart.push({pid: p.id, nome: p.nome, preco: p.preco, custo: p.custo, qtd: 1}); return schedule(); }
+    case 'cart-mais': { const i = cart[+el.dataset.k]; const p = S.produtos.find(x => x.id === i.pid); const noCarrinho = cart.filter(x => x.pid === i.pid).reduce((s, x) => s + x.qtd, 0); if (!p || noCarrinho < p.estoque) i.qtd++; else toast('Só tem ' + p.estoque + ' em estoque.'); return schedule(); }
     case 'cart-menos': { const k = +el.dataset.k; if (--cart[k].qtd <= 0) cart.splice(k, 1); return schedule(); }
     case 'cart-limpar': cart = []; return schedule();
     case 'pdv-pag': pdv.pag = el.dataset.v; return schedule();
@@ -1342,6 +1441,12 @@ document.addEventListener('click', async e => {
     case 'copiar-fone': return copiar(el.dataset.v, 'Número ' + el.dataset.v + ' copiado. Cole no discador para ligar.');
     case 'hist-atualizar': return carregarLogs(true);
     case 'peca-del': lerOSForm(); edit.pecas.splice(+el.dataset.k, 1); return redesenharOS();
+    case 'osfoto-cam': return $('#osFotoCam').click();
+    case 'osfoto-gal': return $('#osFotoGal').click();
+    case 'osfoto-del': lerOSForm(); edit.fotos = (edit.fotos || []).filter(f => FOTO_OS_OK.test(f.u || '')); edit.fotos.splice(+el.dataset.k, 1); return redesenharOS();
+    case 'pel-nova': return modalPelicula();
+    case 'pel-troca': return modalTroca();
+    case 'cart-tirar': cart.splice(+el.dataset.k, 1); return schedule();
     case 'os-entregar': return salvarOS(true);
     case 'os-whats': { lerOSForm(); const o = edit; const st = o.status === 'Pronta' ? 'está pronto para retirada' : o.status === 'Entregue' ? 'foi entregue. Obrigado pela confiança' : 'está com a situação: ' + o.status; return copiar('Olá, ' + o.clienteNome.split(' ')[0] + '! Aqui é da ' + cfg().nome + '. Seu ' + o.aparelho + ' (OS #' + o.num + ') ' + st + '.' + (num(o.valor) ? ' Valor: ' + brl(o.valor) + '.' + (num(o.adiantamento) && o.status !== 'Entregue' ? ' Já pago: ' + brl(o.adiantamento) + '. Falta: ' + brl(faltaOS(o)) + '.' : '') : ''), 'Mensagem copiada: cole no WhatsApp do cliente.'); }
     case 'os-del': { const r = S.os.find(x => x.id === edit.id); if (r && await confirmar('Excluir a OS #' + r.num + '? As peças dela não voltam ao estoque automaticamente.', 'Excluir')) apagar('os', r, 'OS #' + r.num); return; }
@@ -1387,6 +1492,7 @@ document.addEventListener('change', e => {
   if (o === 'pdv') pdv[f] = v; else if (o === 'rmes' || o === 'pmes') ui[o] = +v; else ui[o] = v;
   schedule();
 });
+['#osFotoCam', '#osFotoGal'].forEach(s => $(s).addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; addFotosOS(fs); }));
 ['#fotoCam', '#fotoArq'].forEach(s => $(s).addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { fotoTemp = await lerFoto(f); const p = $('#fotoPrev'); if (p) p.innerHTML = fotoPrevHTML(); }
@@ -1472,6 +1578,8 @@ document.addEventListener('submit', async e => {
     const r = {...old, item: d.item.trim(), valor: num(d.valor), data: dkey(dt) === dkey(old.data) ? old.data : dt, cat: d.cat.trim() || 'Outros', pagamento: d.pagamento.trim(), projeto: d.tipo === 'Montagem' ? cfg().projetoMontagem : (ehMontagem(old) ? 'Operação' : old.projeto)};
     fechar(); await put('despesas', r); return toast('Despesa salva.');
   }
+  if (t === 'pel') return salvarPelicula(f, d);
+  if (t === 'troca') return addTroca(d);
   if (t === 'avulso') { const pr = num(d.preco); if (!(pr > 0)) return toast('Informe o preço.'); cart.push({pid: '', nome: d.nome.trim(), preco: pr, custo: 0, qtd: parseInt(d.qtd) || 1}); fechar(); return schedule(); }
   if (t === 'servidor') {
     const url = d.url.trim(), chave = d.chave.trim();
