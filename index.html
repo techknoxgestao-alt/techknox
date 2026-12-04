@@ -364,6 +364,18 @@ async function chamarServidor(corpo, url) {
   const t = await r.text();
   try { return JSON.parse(t); } catch (e) { throw new Error('O endereço não respondeu como o servidor Tech Knox.'); }
 }
+/* ---------- fotos: ficam guardadas no aparelho para abrir sem internet ---------- */
+const CACHE_FOTOS = 'techknox-fotos';
+function fotoNoAparelho(url, dataUrl) { if (!window.caches) return; fetch(dataUrl).then(r => r.blob()).then(b => caches.open(CACHE_FOTOS).then(c => c.put(url, new Response(b, {headers: {'Content-Type': b.type}})))).catch(() => {}); }
+let baixandoFotos = false;
+async function guardarFotos() {
+  if (baixandoFotos || demo || !window.caches || !navigator.onLine) return; baixandoFotos = true;
+  try { const c = await caches.open(CACHE_FOTOS);
+    for (const p of S.produtos) { const u = p.foto || ''; if (!/^https:/.test(u) || await c.match(u)) continue;
+      try { const r = await fetch(u, {mode: 'no-cors'}); if (r.ok || r.type === 'opaque') await c.put(u, r); } catch (e) {} }
+  } catch (e) {}
+  baixandoFotos = false;
+}
 async function sincronizar() {
   if (sincronizando || demo || !meta.url || !meta.chave) return atualizaSync();
   if (!navigator.onLine) return atualizaSync();
@@ -384,10 +396,11 @@ async function sincronizar() {
       if (!S[col] || pendId.has(rec.id)) return;
       if (rec._del) { S[col] = S[col].filter(x => x.id !== rec.id); return; }
       if (col === 'produtos' && pendEst[rec.id]) rec.estoque = (Number(rec.estoque) || 0) + pendEst[rec.id];
+      if (col === 'produtos') { const ant = S.produtos.find(x => x.id === rec.id); if (ant && /^data:/.test(ant.foto || '') && /^https:/.test(rec.foto || '')) fotoNoAparelho(rec.foto, ant.foto); }
       upsertMem(col, rec);
     });
     meta.desde = r.agora; meta.ultimoOk = Date.now(); erroSync = '';
-    salvarLocal(); schedule();
+    salvarLocal(); schedule(); guardarFotos();
   } catch (e) { erroSync = String(e.message || e); }
   sincronizando = false; atualizaSync();
   if (fila.length && !erroSync) syncLogo();
@@ -492,7 +505,9 @@ function contaDaFrase(item) {
 }
 
 /* ---------- fotos dos produtos ---------- */
-const FOTO_OK = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+/* foto: data:image (acabou de tirar, ainda não subiu) ou link da pasta Fotos Tech Knox no Drive */
+const FOTO_OK = /^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+|https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+)$/;
+const FOTO_PX = 360;
 const CORES = ['#00463c','#0d7680','#6b4fb3','#b3541e','#2f6db5','#8a5a2b','#a3365b'];
 function thumb(p, s) {
   s = s || 40;
@@ -515,9 +530,9 @@ async function abrirWebcam() {
 }
 function tirarFotoWebcam() {
   const v = modal.querySelector('#fotoPrev video'); if (!v || !v.videoWidth) return;
-  const s = Math.min(v.videoWidth, v.videoHeight), c = document.createElement('canvas'); c.width = c.height = 200;
-  c.getContext('2d').drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, 200, 200);
-  fotoTemp = c.toDataURL('image/jpeg', .82); pararWebcam();
+  const s = Math.min(v.videoWidth, v.videoHeight), c = document.createElement('canvas'); c.width = c.height = FOTO_PX;
+  c.getContext('2d').drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, FOTO_PX, FOTO_PX);
+  fotoTemp = c.toDataURL('image/jpeg', .8); pararWebcam();
   $('#fotoPrev').innerHTML = fotoPrevHTML();
   const b = modal.querySelector('[data-act=foto-tirar]'); if (b) { b.dataset.act = 'foto-cam'; b.textContent = 'Tirar outra'; b.classList.remove('pri'); }
 }
@@ -526,10 +541,10 @@ function lerFoto(file) {
   return new Promise((res, rej) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => {
-      const s = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = 200;
-      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 200, 200);
-      x.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 200, 200);
-      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', .82));
+      const s = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = FOTO_PX;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, FOTO_PX, FOTO_PX);
+      x.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, FOTO_PX, FOTO_PX);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', .8));
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('imagem inválida')); };
     img.src = url;
