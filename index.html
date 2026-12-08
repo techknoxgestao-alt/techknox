@@ -656,6 +656,62 @@ function periodoRel() {
   const [a, b] = mesRange(ui.rmes), [pa, pb] = mesRange(ui.rmes - 1), atual = ui.rmes === 0;
   return {a, b: atual ? agora : b, pa, pb: atual ? Math.min(pb, pa + (agora - a)) : pb, nome: atual ? 'deste mês' : 'de ' + MESES[new Date(a).getMonth()] + '/' + new Date(a).getFullYear(), cmp: atual ? 'mesmo período do mês passado' : 'mês anterior'};
 }
+/* ---------- de onde vem o Total em caixa: a conta aberta, linha por linha, no período escolhido ---------- */
+function caixaDetalhe(P) {
+  const {a, b} = P, nm = P.nome === 'total' ? 'desde o início' : P.nome;
+  const linhas = [], porPag = {}, addPag = (pg, e, s) => { const k = String(pg || '').trim() || 'Não informado'; const K = k.charAt(0).toUpperCase() + k.slice(1).toLowerCase(); porPag[K] = porPag[K] || {e: 0, s: 0}; porPag[K].e += e; porPag[K].s += s; };
+  let vend = 0, nVend = 0, nCanc = 0, osVal = 0, nOS = 0, pec = 0, fre = 0, comp = 0, mont = 0, adiant = 0, nAd = 0, fiado = 0, nFi = 0, aReceber = 0, nAR = 0;
+  const cats = {};
+  S.vendas.forEach(v => { if (v.data < a || v.data >= b) return; if (v.status === 'cancelada') { nCanc++; return; }
+    vend += num(v.total); nVend++; addPag(v.pagamento, num(v.total), 0);
+    linhas.push({t: v.data, txt: 'Venda #' + v.num + ' · ' + (v.itens || []).map(i => i.qtd + '× ' + i.nome).join(', '), pag: v.pagamento, v: num(v.total)}); });
+  S.os.forEach(o => {
+    if (o.status !== 'Entregue' || !o.entregueEm) {
+      if (o.status !== 'Cancelada' && num(o.adiantamento) && o.adiantEm >= a && o.adiantEm < b) { adiant += num(o.adiantamento); nAd++; }
+      if (o.status !== 'Cancelada' && OS_STATUS.includes(o.status) && num(o.valor)) { aReceber += faltaOS(o); nAR++; }
+      return;
+    }
+    if (o.entregueEm < a || o.entregueEm >= b) return;
+    const ps = o.pecas || [], c = ps.reduce((s, p) => s + num(p.custo) * (p.qtd || 1), 0), f = ps.reduce((s, p) => s + num(p.frete), 0);
+    osVal += num(o.valor); nOS++; pec += c; fre += f; addPag(o.pagamento, num(o.valor), 0);
+    if (num(o.devendo) && !o.devendoPagoEm) { fiado += num(o.devendo); nFi++; }
+    const tit = 'OS #' + o.num + ' · ' + (o.aparelho || 'Serviço') + (o.clienteNome ? ' · ' + o.clienteNome : '');
+    linhas.push({t: o.entregueEm, txt: tit + ' (serviço)', pag: o.pagamento, v: num(o.valor)});
+    if (c) linhas.push({t: o.entregueEm + 1, txt: '   peça da OS #' + o.num + ' · ' + ps.map(p => p.nome).join(', '), v: -c});
+    if (f) linhas.push({t: o.entregueEm + 2, txt: '   frete da peça da OS #' + o.num, v: -f}); });
+  S.despesas.forEach(d => { if (d.data < a || d.data >= b) return;
+    if (ehMontagem(d)) { mont += num(d.valor); return; }
+    if (ehCompraEstoque(d)) { comp += num(d.valor); return; }
+    const k = d.cat || 'Sem categoria'; cats[k] = (cats[k] || 0) + num(d.valor); addPag(d.pagamento, 0, num(d.valor));
+    linhas.push({t: d.data, txt: 'Despesa · ' + d.item + (d.funcionario ? ' (' + d.funcionario + ')' : '') + (d.competencia ? ' · conta de ' + competNome(d.competencia) : ''), pag: d.pagamento, v: -num(d.valor)}); });
+  const desp = Object.values(cats).reduce((s, v) => s + v, 0), caixa = vend + osVal - pec - fre - desp;
+  const L = (n, v, cls, sub) => '<tr class="' + (cls || '') + '"><td>' + n + (sub ? '<div class="muted" style="font-size:12.5px">' + sub + '</div>' : '') + '</td><td class="n ' + (v < 0 ? 'down' : '') + '">' + (v < 0 ? '− ' + brl(-v) : brl(v)) + '</td></tr>';
+  const conta = L('(+) Vendas de produtos', vend, '', nVend + ' venda' + (nVend === 1 ? '' : 's') + ', valor cheio' + (nCanc ? ' · ' + nCanc + ' cancelada' + (nCanc === 1 ? '' : 's') + ' fora' : '')) +
+    L('(+) Serviços de OS entregues', osVal, '', nOS + ' OS entregue' + (nOS === 1 ? '' : 's') + ' no período') +
+    L('(−) Peças usadas nas OS', -pec) + L('(−) Fretes das peças', -fre) +
+    Object.entries(cats).sort((x, y) => y[1] - x[1]).map(([k, v]) => L('(−) Despesa: ' + esc(k), -v)).join('') +
+    L('<b>= Total em caixa</b>', caixa, 'sum');
+  const fora = [
+    comp ? ['Compras de produto para o estoque', comp, 'não sai do caixa por enquanto'] : null,
+    mont ? ['Gastos da montagem', mont, 'investimento, fica no Retorno da montagem'] : null,
+    adiant ? ['Adiantamentos de OS ainda não entregues', adiant, nAd + ' OS · o dinheiro já entrou, mas só conta no caixa quando a OS for marcada como Entregue'] : null,
+    fiado ? ['OS entregues que ficaram devendo', fiado, nFi + ' OS · este valor ESTÁ contado no caixa, mas ainda não foi pago'] : null,
+    aReceber ? ['OS abertas (na bancada) a receber', aReceber, nAR + ' OS · entra no caixa quando for entregue'] : null
+  ].filter(Boolean);
+  const pags = Object.entries(porPag).sort((x, y) => (y[1].e - y[1].s) - (x[1].e - x[1].s));
+  let saldo = 0;
+  const ext = linhas.sort((x, y) => x.t - y.t).map(x => { saldo += x.v; return '<tr><td style="white-space:nowrap">' + fdh(x.t) + '</td><td>' + esc(x.txt) + '</td><td>' + esc(x.pag || '—') + '</td><td class="n ' + (x.v < 0 ? 'down' : 'up') + '">' + (x.v < 0 ? '− ' + brl(-x.v) : '+ ' + brl(x.v)) + '</td><td class="n"><b>' + brl(saldo) + '</b></td></tr>'; }).join('');
+  return '<div class="card" style="margin-top:14px"><h3>Como chegamos no Total em caixa <small>' + esc(nm) + '</small></h3>' +
+    '<div class="cols2"><div><div class="tbl-wrap" style="border:0"><table class="dre"><tbody>' + conta + '</tbody></table></div></div>' +
+    '<div><h4 class="pr-tit" style="margin-top:0">Por forma de pagamento</h4><div class="tbl-wrap"><table class="stack"><thead><tr><th>Forma</th><th class="n">Entrou</th><th class="n">Saiu</th><th class="n">Saldo</th></tr></thead><tbody>' +
+      pags.map(([k, v]) => '<tr><td data-l="Forma"><b>' + esc(k) + '</b></td><td class="n" data-l="Entrou">' + brl(v.e) + '</td><td class="n" data-l="Saiu">' + brl(v.s) + '</td><td class="n" data-l="Saldo">' + brl(v.e - v.s) + '</td></tr>').join('') +
+      ((pec + fre) ? '<tr><td data-l="Forma"><b>Peças e fretes das OS</b></td><td class="n" data-l="Entrou">–</td><td class="n" data-l="Saiu">' + brl(pec + fre) + '</td><td class="n" data-l="Saldo">− ' + brl(pec + fre) + '</td></tr>' : '') +
+      '</tbody></table></div><p class="muted" style="font-size:12.5px;margin:6px 0 0">Se você conta só o dinheiro da gaveta, compare com a linha Dinheiro. Pix e cartão caem na conta.</p>' +
+      (fora.length ? '<h4 class="pr-tit">Fica fora do caixa (para conferir)</h4><div class="tbl-wrap" style="border:0"><table class="dre"><tbody>' + fora.map(([n, v, s]) => L(esc(n), v, '', esc(s))).join('') + '</tbody></table></div>' : '') +
+    '</div></div>' +
+    '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Ver lançamento por lançamento (' + linhas.length + ') com o saldo acumulado</summary><div class="tbl-wrap" style="margin-top:8px"><table class="stack"><thead><tr><th>Data</th><th>Lançamento</th><th>Pagamento</th><th class="n">Valor</th><th class="n">Saldo</th></tr></thead><tbody>' +
+      (ext || '<tr><td colspan="5" class="empty">Nada no período.</td></tr>') + '</tbody></table></div></details></div>';
+}
 function topoRelatorio() {
   const P = periodoRel(), m = resultado(P.a, P.b), p = P.pa != null ? resultado(P.pa, P.pb) : null, per = ui.rper || 'mes';
   const dl = (a, b) => { if (!p) return '<small>' + (P.desde ? 'desde ' + fdata(P.desde) : 'todos os lançamentos') + '</small>'; if (!b) return a ? '<small class="up">sem movimento no ' + (per === 'semana' ? 'período anterior' : 'mês anterior') + '</small>' : '<small>sem movimento</small>'; const x = (a - b) / Math.abs(b) * 100; return '<small class="' + (x >= 0 ? 'up' : 'down') + '">' + (x >= 0 ? '▲ ' : '▼ ') + Math.abs(x).toFixed(0) + '% vs ' + P.cmp + '</small>'; };
@@ -668,8 +724,8 @@ function topoRelatorio() {
     '<div class="kpi"><span>Lucro ' + nm + '</span><b class="fig-n ' + (m.lucro < 0 ? 'down' : '') + '">' + brl(m.lucro) + '</b>' + dl(m.lucro, p && p.lucro) + '</div>' +
     '<div class="kpi"><span>Total em caixa ' + nm + '</span><b class="fig-n ' + (m.caixa < 0 ? 'down' : '') + '">' + brl(m.caixa) + '</b><small>produtos ' + brl(m.vendas) + ' + lucro das OS ' + brl(m.lucroOS) + ' − despesas ' + brl(m.despCaixa) + ' (sem montagem e sem compras de estoque)</small></div>' +
     '<div class="kpi"><span>Ticket médio ' + nm + '</span><b class="fig-n">' + brl(m.ticket) + '</b><small>' + m.nvend + ' venda' + (m.nvend === 1 ? '' : 's') + ' de produto · sem OS</small></div>' +
-  '</div>' +
-  '<div class="cols"><div class="card"><h3>Entradas e despesas, últimos 30 dias <small>por dia</small></h3><div class="fig"><svg id="chartSvg" data-dias="30" role="img" aria-label="Gráfico diário de entradas e despesas"></svg></div><div class="legend"><span><i style="background:var(--brand2)"></i>Vendas e serviços</span><span><i style="background:var(--coral)"></i>Despesas do dia a dia</span></div></div>' + retornoMontagem() + '</div>';
+  '</div>' + caixaDetalhe(P) +
+  '<div class="cols" style="margin-top:14px"><div class="card"><h3>Entradas e despesas, últimos 30 dias <small>por dia</small></h3><div class="fig"><svg id="chartSvg" data-dias="30" role="img" aria-label="Gráfico diário de entradas e despesas"></svg></div><div class="legend"><span><i style="background:var(--brand2)"></i>Vendas e serviços</span><span><i style="background:var(--coral)"></i>Despesas do dia a dia</span></div></div>' + retornoMontagem() + '</div>';
 }
 /* movimentações de dinheiro do dia: vendas, OS entregues e despesas do dia a dia (montagem fica de fora) */
 function movimentosHoje() {
