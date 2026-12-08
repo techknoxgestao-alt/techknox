@@ -650,11 +650,11 @@ function retornoMontagem() {
 /* números do mês e gráfico de 30 dias (ficam em Relatórios) */
 /* período dos números do topo de Relatórios: semana, um mês (escolhido na lista) ou valor total (tudo) */
 function periodoRel() {
-  const per = ui.rper || 'mes', agora = Date.now();
-  if (per === 'semana') { const dow = (new Date().getDay() + 6) % 7, a = hoje0() - dow * DAY; return {a, b: agora + 1, pa: a - 7 * DAY, pb: agora - 7 * DAY + 1, nome: 'desta semana', cmp: 'mesma altura da semana passada'}; }
-  if (per === 'tudo') { const ds = [...S.vendas.map(v => v.data), ...S.os.map(o => o.entregueEm || o.data)].filter(Boolean); return {a: 0, b: agora + DAY, nome: 'total', desde: ds.length ? Math.min(...ds) : 0}; }
+  const per = ui.rper || 'mes', agora = hoje0() + DAY; // até o fim de hoje: lançamento com data de hoje (gravado ao meio-dia) entra mesmo de manhã
+  if (per === 'semana') { const dow = (new Date().getDay() + 6) % 7, a = hoje0() - dow * DAY; return {a, b: agora, pa: a - 7 * DAY, pb: agora - 7 * DAY, nome: 'desta semana', cmp: 'mesma altura da semana passada'}; }
+  if (per === 'tudo') { const ds = [...S.vendas.map(v => v.data), ...S.os.map(o => o.entregueEm || o.data)].filter(Boolean); return {a: 0, b: agora, nome: 'total', desde: ds.length ? Math.min(...ds) : 0}; }
   const [a, b] = mesRange(ui.rmes), [pa, pb] = mesRange(ui.rmes - 1), atual = ui.rmes === 0;
-  return {a, b: atual ? agora + 1 : b, pa, pb: atual ? Math.min(pb, pa + (agora - a) + 1) : pb, nome: atual ? 'deste mês' : 'de ' + MESES[new Date(a).getMonth()] + '/' + new Date(a).getFullYear(), cmp: atual ? 'mesmo período do mês passado' : 'mês anterior'};
+  return {a, b: atual ? agora : b, pa, pb: atual ? Math.min(pb, pa + (agora - a)) : pb, nome: atual ? 'deste mês' : 'de ' + MESES[new Date(a).getMonth()] + '/' + new Date(a).getFullYear(), cmp: atual ? 'mesmo período do mês passado' : 'mês anterior'};
 }
 function topoRelatorio() {
   const P = periodoRel(), m = resultado(P.a, P.b), p = P.pa != null ? resultado(P.pa, P.pb) : null, per = ui.rper || 'mes';
