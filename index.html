@@ -794,6 +794,7 @@ R.vender = () => {
     (cart.map((i, k) => i.troca ? '<div class="it"><div><div>' + esc(i.nome) + '</div><small>' + i.qtd + (i.qtd > 1 ? ' películas usadas' : ' película usada') + ' · cobrado ' + brl(i.preco * i.qtd) + '</small></div><div class="qty"><button data-act="cart-tirar" data-k="' + k + '" aria-label="Tirar da venda">✕</button></div></div>' : '<div class="it"><div><div>' + esc(i.nome) + '</div><small>' + brl(i.preco) + ' cada</small></div><div class="qty"><button data-act="cart-menos" data-k="' + k + '" aria-label="Diminuir">−</button><b class="mono" style="min-width:22px;text-align:center">' + i.qtd + '</b><button data-act="cart-mais" data-k="' + k + '" aria-label="Aumentar">+</button></div></div>').join('') || '<div class="empty">Toque nos produtos para adicionar.</div>') +
   '</div>' +
   '<div class="f2"><label>Desconto (R$)<input id="pdvDesc" data-in="pdv.desc" inputmode="decimal" value="' + esc(pdv.desc) + '" placeholder="0,00"></label><label>Cliente<select id="pdvCli" data-ch="pdv.cliente"><option value="">Não informado</option>' + [...S.clientes].sort((a, b) => a.nome.localeCompare(b.nome)).map(c => '<option value="' + esc(c.id) + '" ' + (c.id === pdv.cliente ? 'selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></label></div>' +
+  '<label>Data da venda<input id="pdvData" type="date" data-ch="pdv.data" max="' + dkey(Date.now()) + '" value="' + (pdv.data || dkey(Date.now())) + '"></label>' + (pdv.data && pdv.data !== dkey(Date.now()) ? '<div class="s" style="color:var(--warn);margin-top:-4px">Venda de outro dia: entra no faturamento de ' + fdata(new Date(pdv.data + 'T12:00').getTime()) + '.</div>' : '') +
   '<div class="seg" role="group" aria-label="Forma de pagamento">' + PAGS.map(p => '<button data-act="pdv-pag" data-v="' + p + '" class="' + (p === pdv.pag ? 'on' : '') + '">' + p + '</button>').join('') + '</div>' +
   (pdv.pag === 'Dinheiro' ? '<label>Valor recebido<input id="pdvRec" data-in="pdv.recebido" inputmode="decimal" value="' + esc(pdv.recebido) + '" placeholder="0,00"></label>' + (troco != null ? '<div class="tot"><span>Troco</span><b style="font-size:22px">' + brl(Math.max(0, troco)) + '</b></div>' : '') : '') +
   '<div class="tot"><span>' + (desc ? 'Subtotal ' + brl(sub) + ' − ' + brl(desc) : 'Total') + '</span><b>' + brl(total) + '</b></div>' +
@@ -804,12 +805,12 @@ async function finalizar() {
   if (!cart.length) return toast('Adicione pelo menos um item.');
   for (const i of cart) { const p = S.produtos.find(x => x.id === i.pid); const q = cart.filter(x => x.pid && x.pid === i.pid).reduce((s, x) => s + x.qtd, 0); if (i.pid && (!p || p.estoque < q)) return toast('Estoque insuficiente de ' + (p ? p.nome : i.nome) + '.'); }
   const sub = cart.reduce((s, i) => s + i.preco * i.qtd, 0), desc = Math.min(num(pdv.desc), sub);
-  const v = {id: uid(), num: nextNum('vendas', 0), data: Date.now(), itens: cart.map(i => ({...i})), subtotal: sub, desconto: desc, total: sub - desc, pagamento: pdv.pag, clienteId: pdv.cliente, clienteNome: clienteNome(pdv.cliente), status: 'ok'};
+  const v = {id: uid(), num: nextNum('vendas', 0), data: dataEscolhida(pdv.data) || Date.now(), itens: cart.map(i => ({...i})), subtotal: sub, desconto: desc, total: sub - desc, pagamento: pdv.pag, clienteId: pdv.cliente, clienteNome: clienteNome(pdv.cliente), status: 'ok'};
   if (demo) v.demo = true;
-  cart = []; Object.assign(pdv, {desc:'', recebido:'', cliente:''});
+  cart = []; Object.assign(pdv, {desc:'', recebido:'', cliente:'', data:''});
   await put('vendas', v);
   for (const i of v.itens) if (i.pid) mexerEstoque(i.pid, -i.qtd);
-  toast('Venda #' + v.num + ' finalizada: ' + brl(v.total));
+  toast('Venda #' + v.num + ' finalizada: ' + brl(v.total) + (dkey(v.data) !== dkey(Date.now()) ? ' (lançada em ' + fdata(v.data) + ')' : ''));
 }
 async function cancelarVenda(v) {
   await put('vendas', {...v, status: 'cancelada', canceladaEm: Date.now()});
@@ -1217,6 +1218,7 @@ function desenharOS(semFoco) {
     servicosHTML(o.defeito) +
     fotosOSHTML(o) +
     '<div class="f2"><label>Situação<select name="status">' + [...OS_STATUS, 'Entregue', 'Cancelada'].map(s => '<option ' + (s === o.status ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></label><label>Prazo<input name="prazo" type="date" value="' + prazo + '"></label></div>' +
+    '<div class="f2"><label>Data de entrada<input name="dataEnt" type="date" max="' + dkey(Date.now()) + '" value="' + dkey(o.data || Date.now()) + '"></label><label>Data da entrega <small class="muted">(vazio = hoje, ao entregar)</small><input name="dataEntrega" type="date" max="' + dkey(Date.now()) + '" value="' + (o.entregueEm ? dkey(o.entregueEm) : '') + '"></label></div>' +
     '<div class="f2"><label>Valor do serviço (R$)<input name="valor" inputmode="decimal" oninput="osFalta()" value="' + esc(String(o.valor || '').replace('.', ',')) + '"></label><label>Pagamento na entrega<select name="pagamento">' + PAGS.map(p => '<option ' + (p === o.pagamento ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
     '<div class="f2"><label>Adiantamento (R$)<input name="adiantamento" inputmode="decimal" oninput="osFalta()" placeholder="0,00 se não deixou" value="' + esc(num(o.adiantamento) ? String(o.adiantamento).replace('.', ',') : '') + '"></label><label>Pagou o adiantamento no<select name="adiantPag">' + PAGS.map(p => '<option ' + (p === (o.adiantPag || 'Pix') ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
     '<div id="osFaltaTxt" class="s" style="margin-top:-6px">' + faltaTxt(o) + '</div>' +
@@ -1230,6 +1232,8 @@ function desenharOS(semFoco) {
 }
 /* adiantamento: quanto o cliente já deixou e quanto falta receber na entrega */
 const faltaOS = o => Math.max(0, num(o.valor) - num(o.adiantamento));
+/* data escolhida num campo de data: mesma data de antes = mantém a hora; hoje = agora; outro dia = meio-dia desse dia */
+const dataEscolhida = (s, atual) => !s ? null : atual && dkey(atual) === s ? atual : s === dkey(Date.now()) ? Date.now() : new Date(s + 'T12:00').getTime();
 function faltaTxt(o) {
   const ad = num(o.adiantamento); if (!ad) return '<span class="muted">Sem adiantamento: o valor todo é recebido na entrega.</span>';
   if (num(o.valor) && ad > num(o.valor)) return '<span class="down">O adiantamento está maior que o valor do serviço.</span>';
@@ -1248,6 +1252,8 @@ function lerOSForm() {
   const servs = new FormData(f).getAll('serv').filter(s => s !== 'Outros');
   if (f.querySelector('input[name=serv][value=Outros]')?.checked && (d.servOutro || '').trim()) servs.push(d.servOutro.trim());
   Object.assign(edit, {clienteNome: d.clienteNome.trim(), tel: d.tel, aparelho: d.aparelho, senha: d.senha, defeito: servs.join(', '), status: d.status, valor: num(d.valor), pagamento: d.pagamento, obs: d.obs, prazo: d.prazo ? new Date(d.prazo + 'T12:00').getTime() : null});
+  edit.data = dataEscolhida(d.dataEnt, edit.data) || edit.data || Date.now();
+  if (d.dataEntrega) edit.entregueEm = dataEscolhida(d.dataEntrega, edit.entregueEm); else delete edit.entregueEm;
   const ad = num(d.adiantamento);
   if (ad > 0) { if (!edit.adiantEm || num(edit.adiantamento) !== ad) edit.adiantEm = edit.adiantEm || Date.now(); edit.adiantamento = ad; edit.adiantPag = d.adiantPag; }
   else { delete edit.adiantamento; delete edit.adiantPag; delete edit.adiantEm; }
