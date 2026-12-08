@@ -1218,7 +1218,7 @@ function desenharOS(semFoco) {
     servicosHTML(o.defeito) +
     fotosOSHTML(o) +
     '<div class="f2"><label>Situação<select name="status">' + [...OS_STATUS, 'Entregue', 'Cancelada'].map(s => '<option ' + (s === o.status ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></label><label>Prazo<input name="prazo" type="date" value="' + prazo + '"></label></div>' +
-    '<div class="f2"><label>Data de entrada<input name="dataEnt" type="date" max="' + dkey(Date.now()) + '" value="' + dkey(o.data || Date.now()) + '"></label><label>Data da entrega <small class="muted">(vazio = hoje, ao entregar)</small><input name="dataEntrega" type="date" max="' + dkey(Date.now()) + '" value="' + (o.entregueEm ? dkey(o.entregueEm) : '') + '"></label></div>' +
+    '<div class="f2"><label>Data de entrada<input name="dataEnt" type="date" max="' + dkey(Date.now()) + '" value="' + dkey(o.data || Date.now()) + '" onchange="osDataEnt(this)"></label><label>Data da entrega <small class="muted">(é a data que vale no relatório)</small><input name="dataEntrega" type="date" max="' + dkey(Date.now()) + '" value="' + (o.entregueEm ? dkey(o.entregueEm) : '') + '"></label></div><div id="osDataAviso" class="s" style="margin-top:-6px;color:var(--warn)"></div>' +
     '<div class="f2"><label>Valor do serviço (R$)<input name="valor" inputmode="decimal" oninput="osFalta()" value="' + esc(String(o.valor || '').replace('.', ',')) + '"></label><label>Pagamento na entrega<select name="pagamento">' + PAGS.map(p => '<option ' + (p === o.pagamento ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
     '<div class="f2"><label>Adiantamento (R$)<input name="adiantamento" inputmode="decimal" oninput="osFalta()" placeholder="0,00 se não deixou" value="' + esc(num(o.adiantamento) ? String(o.adiantamento).replace('.', ',') : '') + '"></label><label>Pagou o adiantamento no<select name="adiantPag">' + PAGS.map(p => '<option ' + (p === (o.adiantPag || 'Pix') ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></label></div>' +
     '<div id="osFaltaTxt" class="s" style="margin-top:-6px">' + faltaTxt(o) + '</div>' +
@@ -1232,6 +1232,8 @@ function desenharOS(semFoco) {
 }
 /* adiantamento: quanto o cliente já deixou e quanto falta receber na entrega */
 const faltaOS = o => Math.max(0, num(o.valor) - num(o.adiantamento));
+/* mudou a data de entrada para outro dia: a data da entrega (que vale no relatório) acompanha, se estava vazia ou em hoje */
+function osDataEnt(i) { const f = i.form, e = f.dataEntrega, hoje = dkey(Date.now()), av = document.getElementById('osDataAviso'); if (!i.value || i.value >= hoje) return; if (!e.value || e.value === hoje || e.value < i.value) { e.value = i.value; if (av) av.textContent = 'A data da entrega também foi para ' + i.value.split('-').reverse().join('/') + ' (é ela que conta no relatório). Se foi entregue em outro dia, troque.'; } }
 /* data escolhida num campo de data: mesma data de antes = mantém a hora; hoje = agora; outro dia = meio-dia desse dia */
 const dataEscolhida = (s, atual) => !s ? null : atual && dkey(atual) === s ? atual : s === dkey(Date.now()) ? Date.now() : new Date(s + 'T12:00').getTime();
 function faltaTxt(o) {
