@@ -1,5 +1,5 @@
 // Tech Knox: guarda o app no aparelho para abrir sem internet
-const CACHE = 'techknox-v3';
+const CACHE = 'techknox-v4';
 const FOTOS = 'techknox-fotos'; // fotos dos produtos (Drive): ficam guardadas para abrir sem internet
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
