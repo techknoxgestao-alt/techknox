@@ -193,6 +193,7 @@ tbody tr:hover{background:var(--soft)}
 .sheet header{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .sheet h2{font-size:24px}
 .f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.rapidas{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.prontas{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.pronta{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:inherit;font:inherit;text-align:left;cursor:pointer}.pronta:hover{border-color:var(--brand2)}.pronta span{font-size:24px}.pronta small{opacity:.65;font-size:12px}.pr-tit{margin:16px 0 8px;font-size:15px}
 .f3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 .ci{display:grid;gap:4px}.ci-l{display:grid;grid-template-columns:minmax(0,1fr) 70px 96px auto;gap:6px;align-items:center}.ci-ok{color:var(--ok);font-size:13px;font-weight:600}.ci-novo{color:var(--warn);font-size:13px;font-weight:600}.ci-info:empty{display:none}
 .li.cc{flex-wrap:wrap}.li.cc>div:first-child{flex:1 1 220px;min-width:0}.li.cc>.row{margin-left:auto}
@@ -596,7 +597,7 @@ function render() {
     os:'<button class="btn pri" data-act="os-nova">' + ico('mais') + 'Nova OS</button>',
     estoque:'<button class="btn" data-act="compra-nova">' + ico('mais') + 'Compra a caminho</button><button class="btn" data-act="pel-nova">' + ico('mais') + 'Película</button><button class="btn pri" data-act="prod-novo">' + ico('mais') + 'Novo produto</button>',
     clientes:'<button class="btn pri" data-act="cli-novo">' + ico('mais') + 'Novo cliente</button>',
-    despesas:'<button class="btn" data-act="boleto-novo">' + ico('mais') + 'Boleto / conta avulsa</button><button class="btn pri" data-act="conta-nova">' + ico('mais') + 'Nova conta fixa</button>'
+    despesas:'<button class="btn" data-act="boleto-novo">' + ico('mais') + 'Boleto / conta avulsa</button><button class="btn pri" data-act="conta-nova">' + ico('mais') + 'Nova conta do mês</button>'
   })[view] || '';
   v.innerHTML = (R[view] || R.painel)();
   if (fid) { const e = document.getElementById(fid); if (e) { e.focus(); try { if (sel != null) e.setSelectionRange(sel, sel); } catch (x) {} } }
@@ -843,21 +844,21 @@ R.despesas = () => {
   const pv = interpretar(ui.dq || ''), kf = pv ? contaDaFrase(pv.item) : null;
   const quick = '<div class="card" style="margin-bottom:14px"><h3>Lançar despesa <small>escreva como no bot do Telegram</small></h3>' +
     '<form class="quick" data-form="desp"><input id="dQ" data-in="dq" placeholder="Ex.: sabão em pó 18,90 no pix" value="' + esc(ui.dq) + '" autocomplete="off"><div class="seg">' + ['Dia a dia','Montagem'].map(t => '<button type="button" data-act="dtipo" data-v="' + t + '" class="' + (ui.dtipo === t ? 'on' : '') + '">' + t + '</button>').join('') + '</div><button class="btn pri" type="submit">Lançar</button></form>' +
-    '<div class="rapidas"><span class="muted">Lançamento rápido:</span>' + DESP_RAPIDAS.map((r, i) => '<button type="button" class="btn sm" data-act="desp-rap" data-i="' + i + '">' + r.ico + ' ' + esc(r.item) + '</button>').join('') + '</div>' +
-    '<div class="preview">' + (ui.dq ? (pv ? (kf ? 'Isso é a conta fixa <b>' + esc(kf.nome) + '</b>: vai marcar ' + esc(competNome((aPagar.find(o => o.conta && o.conta.id === kf.id) || {comp: compet(Date.now())}).comp)) + ' como paga · <b>' + brl(pv.valor) + '</b>' : 'Vai lançar: <b>' + esc(pv.item) + '</b> · <b>' + brl(pv.valor) + '</b> · ' + esc(pv.categoria) + (pv.pagamento ? ' · ' + esc(pv.pagamento) : '') + ' · ' + esc(ui.dtipo)) : 'Falta o valor. Ex.: sabão em pó 18,90') : 'Contas fixas (luz, aluguel…) são reconhecidas pelo nome ou apelido. Gastos avulsos entram como digitados.') + '</div></div>';
+    '<div class="rapidas"><button type="button" class="btn" data-act="desp-prontas">📋 Despesas prontas</button><span class="muted">almoço, combustível, adiantamento, luz, água, internet</span></div>' +
+    '<div class="preview">' + (ui.dq ? (pv ? (kf ? 'Isso é a conta do mês <b>' + esc(kf.nome) + '</b>: vai marcar ' + esc(competNome((aPagar.find(o => o.conta && o.conta.id === kf.id) || {comp: compet(Date.now())}).comp)) + ' como paga · <b>' + brl(pv.valor) + '</b>' : 'Vai lançar: <b>' + esc(pv.item) + '</b> · <b>' + brl(pv.valor) + '</b> · ' + esc(pv.categoria) + (pv.pagamento ? ' · ' + esc(pv.pagamento) : '') + ' · ' + esc(ui.dtipo)) : 'Falta o valor. Ex.: sabão em pó 18,90') : 'Contas do mês (luz, água, internet…) são reconhecidas pelo nome ou apelido. Gastos avulsos entram como digitados.') + '</div></div>';
   const kpis = '<div class="kpis"><div class="kpi"><span>Falta pagar este mês</span><b class="fig-n ' + (atras.length ? 'down' : '') + '">' + brl(totAP) + '</b><small>' + aPagar.length + ' contas · ' + atras.length + ' atrasadas</small></div><div class="kpi"><span>Gasto do dia a dia no mês</span><b class="fig-n">' + brl(mesD) + '</b><small>entra no lucro do mês</small></div><div class="kpi"><span>Investido na montagem</span><b class="fig-n">' + brl(invest) + '</b><small>' + mont.length + ' lançamentos</small></div></div>';
-  const tabs = '<div class="seg tabs">' + [['pagar','A pagar'],['lanc','Lançamentos'],['fixas','Contas fixas']].map(([k, n]) => '<button data-act="dtab" data-v="' + k + '" class="' + (ui.dtab === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
+  const tabs = '<div class="seg tabs">' + [['pagar','A pagar'],['lanc','Lançamentos'],['fixas','Contas do mês']].map(([k, n]) => '<button data-act="dtab" data-v="' + k + '" class="' + (ui.dtab === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
   let corpo = '';
   if (ui.dtab === 'pagar') {
     const lista = ocorrencias(ui.pmes), opts = [];
     for (let i = -3; i <= 2; i++) { const [x] = mesRange(i); opts.push('<option value="' + i + '" ' + (i === ui.pmes ? 'selected' : '') + '>' + competNome(compet(x)) + (i === 0 ? ' (este mês)' : '') + '</option>'); }
     corpo = '<div class="toolbar"><select id="pMes" data-ch="pmes" style="max-width:220px">' + opts.join('') + '</select></div>' +
       '<div class="tbl-wrap"><table class="stack"><thead><tr><th>Vencimento</th><th>Conta</th><th>Tipo</th><th class="n">Valor</th><th>Situação</th><th></th></tr></thead><tbody>' +
-      (lista.map(o => { const [t, c] = situacao(o); return '<tr><td>' + fdata(o.venc) + '</td><td><b>' + esc(o.nome) + '</b>' + (o.tipo === 'fixa' && o.comp !== compet(mesRange(ui.pmes)[0]) ? '<div class="muted" style="font-size:13px">de ' + esc(competNome(o.comp)) + '</div>' : '') + (o.fornecedor ? '<div class="muted" style="font-size:13px">' + esc(o.fornecedor) + '</div>' : '') + '</td><td>' + (o.tipo === 'fixa' ? 'Conta fixa' : 'Boleto') + '</td><td class="n">' + brl(o.valor) + '</td><td><span class="pill ' + c + '">' + t + '</span></td><td class="n">' + (o.pago ? '<button class="btn sm" data-act="desp-edit" data-id="' + esc(o.pago.id) + '">Ver</button>' : '<span class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm pri" data-act="pagar" data-id="' + esc(o.id) + '">Pagar</button>' + (o.tipo === 'boleto' ? '<button class="btn sm" data-act="boleto-edit" data-id="' + esc(o.id) + '">Editar</button>' : '') + '</span>') + '</td></tr>'; }).join('') || '<tr><td colspan="6" class="empty">Nenhuma conta neste mês. Cadastre suas contas fixas na aba Contas fixas.</td></tr>') +
+      (lista.map(o => { const [t, c] = situacao(o); return '<tr><td>' + fdata(o.venc) + '</td><td><b>' + esc(o.nome) + '</b>' + (o.tipo === 'fixa' && o.comp !== compet(mesRange(ui.pmes)[0]) ? '<div class="muted" style="font-size:13px">de ' + esc(competNome(o.comp)) + '</div>' : '') + (o.fornecedor ? '<div class="muted" style="font-size:13px">' + esc(o.fornecedor) + '</div>' : '') + '</td><td>' + (o.tipo === 'fixa' ? 'Conta do mês' : 'Boleto') + '</td><td class="n">' + brl(o.valor) + '</td><td><span class="pill ' + c + '">' + t + '</span></td><td class="n">' + (o.pago ? '<button class="btn sm" data-act="desp-edit" data-id="' + esc(o.pago.id) + '">Ver</button>' : '<span class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm pri" data-act="pagar" data-id="' + esc(o.id) + '">Pagar</button>' + (o.tipo === 'boleto' ? '<button class="btn sm" data-act="boleto-edit" data-id="' + esc(o.id) + '">Editar</button>' : '') + '</span>') + '</td></tr>'; }).join('') || '<tr><td colspan="6" class="empty">Nenhuma conta neste mês. Cadastre suas contas na aba Contas do mês.</td></tr>') +
       '</tbody></table></div>';
   } else if (ui.dtab === 'fixas') {
     corpo = '<div class="tbl-wrap"><table class="stack"><thead><tr><th>Conta</th><th>Categoria</th><th>Vence dia</th><th class="n">Valor previsto</th><th class="n">Último pago</th><th>Também reconhece</th><th></th></tr></thead><tbody>' +
-      ([...S.contas].sort((x, y) => (x.dia || 0) - (y.dia || 0)).map(k => { const u = ultimoPago(k); return '<tr><td><b>' + esc(k.nome) + '</b>' + (k.ativo === false ? ' <span class="pill">pausada</span>' : '') + '</td><td>' + esc(k.cat || 'Contas') + '</td><td>' + (k.dia || '—') + '</td><td class="n">' + (num(k.valor) ? brl(k.valor) : '<span class="muted">varia</span>') + '</td><td class="n">' + (u ? brl(u.valor) + ' <span class="muted">(' + esc(competNome(u.competencia || compet(u.data))) + ')</span>' : '—') + '</td><td class="muted">' + esc(k.apelidos || '') + '</td><td class="n"><button class="btn sm" data-act="conta-edit" data-id="' + esc(k.id) + '">Editar</button></td></tr>'; }).join('') || '<tr><td colspan="7" class="empty">Nenhuma conta fixa. Clique em “Nova conta fixa”.</td></tr>') +
+      ([...S.contas].sort((x, y) => (x.dia || 0) - (y.dia || 0)).map(k => { const u = ultimoPago(k); return '<tr><td><b>' + esc(k.nome) + '</b>' + (k.ativo === false ? ' <span class="pill">pausada</span>' : '') + '</td><td>' + esc(k.cat || 'Contas') + '</td><td>' + (k.dia || '—') + '</td><td class="n">' + (num(k.valor) ? brl(k.valor) : '<span class="muted">varia</span>') + '</td><td class="n">' + (u ? brl(u.valor) + ' <span class="muted">(' + esc(competNome(u.competencia || compet(u.data))) + ')</span>' : '—') + '</td><td class="muted">' + esc(k.apelidos || '') + '</td><td class="n"><button class="btn sm" data-act="conta-edit" data-id="' + esc(k.id) + '">Editar</button></td></tr>'; }).join('') || '<tr><td colspan="7" class="empty">Nenhuma conta cadastrada. Use Despesas prontas ou clique em “Nova conta do mês”.</td></tr>') +
       '</tbody></table></div>';
   } else {
     const base = ui.etipo === 'montagem' ? mont : ui.etipo === 'dia' ? dia : ui.etipo === 'fixas' ? S.despesas.filter(d => d.contaId || d.apagarId) : S.despesas;
@@ -865,7 +866,7 @@ R.despesas = () => {
     const cats = Object.entries(porCat).sort((x, y) => y[1] - x[1]), mx = cats.length ? cats[0][1] : 1;
     const q = semAcento((ui.q.desp || '').toLowerCase());
     const l = base.filter(d => !q || semAcento((d.item + ' ' + d.cat + ' ' + (d.pagamento || '') + ' ' + (d.fornecedor || '')).toLowerCase()).includes(q)).sort((x, y) => y.data - x.data);
-    const tipo = d => d.contaId ? 'Conta fixa' : d.apagarId ? 'Boleto' : ehMontagem(d) ? 'Montagem' : 'Dia a dia';
+    const tipo = d => d.contaId ? 'Conta do mês' : d.apagarId ? 'Boleto' : ehMontagem(d) ? 'Montagem' : 'Dia a dia';
     corpo = '<div class="cols"><div><div class="toolbar"><div class="seg">' + [['todos','Todas'],['dia','Dia a dia'],['fixas','Contas e boletos'],['montagem','Montagem']].map(([k, n]) => '<button data-act="etipo" data-v="' + k + '" class="' + (ui.etipo === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div><input type="search" id="dsQ" data-in="q.desp" placeholder="Buscar despesa" value="' + esc(ui.q.desp || '') + '"><button class="btn sm" data-act="csv-import">Importar planilha do bot</button><button class="btn sm" data-act="csv-copiar">Copiar CSV</button></div>' +
       '<div class="tbl-wrap"><table class="stack"><thead><tr><th>Data</th><th>Item</th><th>Categoria</th><th>Pagamento</th><th class="n">Valor</th><th></th></tr></thead><tbody>' +
       (l.map(d => '<tr><td>' + fdata(d.data) + '</td><td><b>' + esc(d.item) + '</b><div class="muted" style="font-size:13px">' + tipo(d) + (d.competencia ? ' · ' + esc(competNome(d.competencia)) : '') + (d.fornecedor ? ' · ' + esc(d.fornecedor) : '') + (d.funcionario ? ' · ' + esc(d.funcionario) : '') + '</div></td><td>' + esc(d.cat) + '</td><td>' + esc(d.pagamento || '—') + '</td><td class="n">' + brl(d.valor) + '</td><td class="n"><button class="btn sm" data-act="desp-edit" data-id="' + esc(d.id) + '">Editar</button></td></tr>').join('') || '<tr><td colspan="6" class="empty">Nenhuma despesa lançada.</td></tr>') +
@@ -994,7 +995,7 @@ function anual(ano) {
   };
   const contas = S.contas.map(k => { const v = Array(12).fill(0); S.despesas.forEach(d => { if (d.contaId === k.id) { const m = mesDe(d); if (m >= 0) v[m] += d.valor; } }); return [k.nome, v]; }).filter(l => l[1].some(Boolean) || S.contas.find(k => k.nome === l[0] && k.ativo !== false));
   const forn = {}; S.despesas.forEach(d => { if (!d.fornecedor) return; const m = mesDe(d); if (m < 0) return; forn[d.fornecedor] = forn[d.fornecedor] || Array(12).fill(0); forn[d.fornecedor][m] += d.valor; });
-  return tabela('Contas fixas', contas, 'Nenhuma conta fixa cadastrada.') + tabela('Fornecedores', Object.entries(forn).sort((x, y) => y[1].reduce((s, v) => s + v, 0) - x[1].reduce((s, v) => s + v, 0)), 'Nenhum boleto de fornecedor pago neste ano.');
+  return tabela('Contas do mês', contas, 'Nenhuma conta cadastrada.') + tabela('Fornecedores', Object.entries(forn).sort((x, y) => y[1].reduce((s, v) => s + v, 0) - x[1].reduce((s, v) => s + v, 0)), 'Nenhum boleto de fornecedor pago neste ano.');
 }
 
 /* Ajustes */
@@ -1046,7 +1047,7 @@ function lucroInfo() {
 }
 function modalConta(k) {
   const n = !k; k = k || {id: uid(), nome: '', cat: 'Contas', valor: '', dia: 10, apelidos: '', ativo: true, desde: compet(Date.now())};
-  abrir(cab(n ? 'Nova conta fixa' : 'Editar conta fixa') + '<p class="muted" style="margin:0">Conta que se repete todo mês com o mesmo nome. Assim o relatório do ano soma tudo certinho.</p><form class="grid" data-form="conta" data-id="' + esc(k.id) + '">' +
+  abrir(cab(n ? 'Nova conta do mês' : 'Editar conta do mês') + '<p class="muted" style="margin:0">Conta que se repete todo mês com o mesmo nome. Assim o relatório do ano soma tudo certinho.</p><form class="grid" data-form="conta" data-id="' + esc(k.id) + '">' +
     '<label>Nome fixo<input name="nome" required placeholder="Ex.: Energia" value="' + esc(k.nome) + '"></label>' +
     '<div class="f2"><label>Vence todo dia<input name="dia" type="number" min="1" max="31" required value="' + esc(k.dia || '') + '"></label><label>Valor previsto (R$)<input name="valor" inputmode="decimal" placeholder="deixe vazio se varia" value="' + esc(String(k.valor || '').replace('.', ',')) + '"></label></div>' +
     '<div class="f2"><label>Categoria<input name="cat" list="catContas" value="' + esc(k.cat || 'Contas') + '"></label><label>Situação<select name="ativo"><option value="1" ' + (k.ativo !== false ? 'selected' : '') + '>Ativa</option><option value="0" ' + (k.ativo === false ? 'selected' : '') + '>Pausada</option></select></label></div><datalist id="catContas"><option value="Contas"><option value="Impostos"><option value="Serviços"><option value="Pessoal"></datalist>' +
@@ -1063,7 +1064,7 @@ function modalBoleto(b) {
     '<div class="row"><button class="btn pri" type="submit">Salvar</button>' + (n ? '' : '<button class="btn dan" type="button" data-act="boleto-del" data-id="' + esc(b.id) + '">Excluir</button>') + '</div></form>', true);
 }
 function modalPagar(o) {
-  abrir(cab('Pagar ' + esc(o.nome)) + '<p class="muted" style="margin:0">' + (o.tipo === 'fixa' ? 'Conta fixa de ' + esc(competNome(o.comp)) : 'Boleto' + (o.fornecedor ? ' · ' + esc(o.fornecedor) : '')) + ' · vence ' + fdata(o.venc) + '</p><form class="grid" data-form="pagar" data-id="' + esc(o.id) + '">' +
+  abrir(cab('Pagar ' + esc(o.nome)) + '<p class="muted" style="margin:0">' + (o.tipo === 'fixa' ? 'Conta do mês de ' + esc(competNome(o.comp)) : 'Boleto' + (o.fornecedor ? ' · ' + esc(o.fornecedor) : '')) + ' · vence ' + fdata(o.venc) + '</p><form class="grid" data-form="pagar" data-id="' + esc(o.id) + '">' +
     '<div class="f2"><label>Valor pago (R$)<input name="valor" inputmode="decimal" required value="' + esc(o.valor ? String(o.valor).replace('.', ',') : '') + '"></label><label>Data do pagamento<input name="data" type="date" value="' + dkey(Date.now()) + '"></label></div>' +
     '<label>Pago com<select name="pagamento">' + PAGS_DESP.map(p => '<option>' + p + '</option>').join('') + '</select></label>' +
     '<div><button class="btn pri" type="submit">Confirmar pagamento</button></div></form>', true);
@@ -1272,18 +1273,36 @@ async function salvarOS(entregar) {
 function modalDespesa(d) {
   abrir(cab('Editar despesa') + '<form class="grid" data-form="desp-edit" data-id="' + esc(d.id) + '"><label>Item<input name="item" required value="' + esc(d.item) + '"></label><div class="f2"><label>Valor (R$)<input name="valor" inputmode="decimal" value="' + esc(String(d.valor).replace('.', ',')) + '"></label><label>Data<input name="data" type="date" value="' + dkey(d.data) + '"></label></div><div class="f2"><label>Categoria<input name="cat" value="' + esc(d.cat) + '"></label><label>Pagamento<input name="pagamento" value="' + esc(d.pagamento || '') + '"></label></div><label>Tipo<select name="tipo"><option ' + (ehMontagem(d) ? 'selected' : '') + '>Montagem</option><option ' + (!ehMontagem(d) ? 'selected' : '') + '>Dia a dia</option></select></label><div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn dan" type="button" data-act="desp-del" data-id="' + esc(d.id) + '">Excluir</button></div></form>');
 }
-/* ---------- despesas do dia a dia já prontas: mesmo nome e categoria todo dia (relatório certinho) ---------- */
+/* ---------- despesas já prontas: mesmo nome e categoria sempre (relatório certinho) ---------- */
 const DESP_RAPIDAS = [
   {item: 'Almoço', cat: 'Refeições', ico: '🍽️', dica: 'Almoço do funcionário'},
   {item: 'Combustível', cat: 'Combustível', ico: '⛽', dica: 'Gasolina / combustível'},
-  {item: 'Adiantamento', cat: 'Salários', ico: '💵', dica: 'Adiantamento do salário', funcionario: true}
+  {item: 'Adiantamento', cat: 'Salários', ico: '💵', dica: 'Adiantamento do salário', funcionario: true},
+  {item: 'Conta de luz', cat: 'Contas', ico: '💡', dica: 'Energia elétrica', conta: true, apelidos: 'luz, energia, conta de energia, enel'},
+  {item: 'Conta de água', cat: 'Contas', ico: '💧', dica: 'Água e esgoto', conta: true, apelidos: 'agua, conta da agua, saneamento'},
+  {item: 'Conta de internet', cat: 'Contas', ico: '🌐', dica: 'Internet / wi-fi', conta: true, apelidos: 'internet, wifi, wi-fi, fibra'}
 ];
+/* conta do mês que corresponde ao botão pronto (pelo nome ou apelido); null se ainda não existe */
+const contaPronta = r => S.contas.find(k => chaveNome(k.nome) === chaveNome(r.item)) || contaDaFrase(r.item) || r.apelidos.split(',').map(s => contaDaFrase(s.trim())).find(Boolean) || null;
+function modalDespProntas() {
+  const bt = (r, i) => '<button type="button" class="pronta" data-act="desp-rap" data-i="' + i + '"><span>' + r.ico + '</span><b>' + esc(r.item) + '</b><small>' + esc(r.conta ? 'Contas do mês' : r.cat) + '</small></button>';
+  const grupo = (tit, f) => '<h4 class="pr-tit">' + tit + '</h4><div class="prontas">' + DESP_RAPIDAS.map((r, i) => f(r) ? bt(r, i) : '').join('') + '</div>';
+  abrir(cab('Despesas prontas') + '<p class="muted" style="margin:0">Escolha a despesa: o nome e a categoria já vêm certos, é só colocar o valor.</p>' +
+    grupo('Dia a dia', r => !r.conta) + grupo('Contas do mês', r => r.conta), true, true);
+}
 function modalDespRapida(i) {
   const r = DESP_RAPIDAS[i]; if (!r) return;
   const funcs = [...new Set(S.despesas.map(d => d.funcionario).filter(Boolean))];
-  abrir(cab(r.ico + ' ' + esc(r.item)) + '<p class="muted" style="margin:0">' + esc(r.dica) + ' · entra em <b>' + esc(r.cat) + '</b>, no dia a dia.</p><form class="grid" data-form="desp-rap" data-i="' + i + '">' +
+  let extra = '', info = esc(r.dica) + ' · entra em <b>' + esc(r.cat) + '</b>, no dia a dia.';
+  if (r.conta) {
+    const k = contaPronta(r), opts = [];
+    for (let m = -3; m <= 1; m++) { const c = compet(mesRange(m)[0]); opts.push('<option value="' + c + '" ' + (m === 0 ? 'selected' : '') + '>' + competNome(c) + (k && pagoConta(k, c) ? ' (já paga)' : '') + '</option>'); }
+    info = esc(r.dica) + ' · entra em <b>Contas do mês</b> e no relatório de contas de cada mês.';
+    extra = '<div class="f2"><label>Conta do mês de<select name="comp">' + opts.join('') + '</select></label>' + (k ? '<span></span>' : '<label>Vence todo dia<input name="dia" inputmode="numeric" value="10"></label>') + '</div>';
+  }
+  abrir(cab(r.ico + ' ' + esc(r.item)) + '<p class="muted" style="margin:0">' + info + '</p><form class="grid" data-form="desp-rap" data-i="' + i + '">' + extra +
     '<div class="f2"><label>Valor (R$)<input name="valor" inputmode="decimal" required placeholder="0,00"></label><label>Pago com<select name="pagamento">' + PAGS_DESP.map(p => '<option>' + p + '</option>').join('') + '</select></label></div>' +
-    '<div class="f2"><label>Data<input name="data" type="date" value="' + dkey(Date.now()) + '"></label>' + (r.funcionario ? '<label>Funcionário (opcional)<input name="funcionario" list="funcList" placeholder="Nome"></label><datalist id="funcList">' + funcs.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' : '<span></span>') + '</div>' +
+    '<div class="f2"><label>' + (r.conta ? 'Data do pagamento' : 'Data') + '<input name="data" type="date" value="' + dkey(Date.now()) + '"></label>' + (r.funcionario ? '<label>Funcionário (opcional)<input name="funcionario" list="funcList" placeholder="Nome"></label><datalist id="funcList">' + funcs.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' : '<span></span>') + '</div>' +
     '<div><button class="btn pri" type="submit">Lançar ' + esc(r.item.toLowerCase()) + '</button></div></form>', true);
 }
 async function salvarDespRapida(f, d) {
@@ -1292,8 +1311,19 @@ async function salvarDespRapida(f, d) {
   const hoje = dkey(Date.now()) === d.data, data = !d.data || hoje ? Date.now() : new Date(d.data + 'T12:00').getTime();
   const x = {id: uid(), data, item: r.item, valor, pagamento: d.pagamento, cat: r.cat, projeto: 'Operação', origem: 'sistema'};
   if (r.funcionario && (d.funcionario || '').trim()) x.funcionario = d.funcionario.trim();
+  if (r.conta) {
+    const comp = d.comp || compet(Date.now());
+    let k = contaPronta(r);
+    if (k && pagoConta(k, comp)) return toast(k.nome + ' de ' + competNome(comp) + ' já está lançada. Para mudar, use Editar na lista.');
+    if (!k) {
+      k = {id: uid(), nome: r.item, cat: r.cat, valor: '', dia: Math.min(31, Math.max(1, parseInt(d.dia) || 10)), apelidos: r.apelidos, ativo: true, desde: comp};
+      if (demo) k.demo = true;
+      await put('contas', k);
+    }
+    Object.assign(x, {item: k.nome, cat: k.cat || 'Contas', contaId: k.id, competencia: comp});
+  }
   if (demo) x.demo = true;
-  fechar(); await put('despesas', x); toast(r.item + ' · ' + brl(valor) + ' lançado em ' + r.cat + '.', () => del('despesas', x.id));
+  fechar(); await put('despesas', x); toast(x.item + ' · ' + brl(valor) + ' lançado em ' + (r.conta ? 'Contas do mês (' + competNome(x.competencia) + ')' : r.cat) + '.', () => del('despesas', x.id));
 }
 /* ---------- compras a caminho: registra o que foi comprado e, quando chega, confere e dá entrada no estoque ---------- */
 const chaveNome = s => semAcento(String(s || '').toLowerCase()).replace(/\s+/g, ' ').trim();
@@ -1596,6 +1626,7 @@ document.addEventListener('click', async e => {
     case 'avulso': return modalAvulso();
     case 'vper': ui.vper = el.dataset.v; return schedule();
     case 'desp-rap': return modalDespRapida(+el.dataset.i);
+    case 'desp-prontas': return modalDespProntas();
     case 'rper': ui.rper = el.dataset.v; return schedule();
     case 'efil': ui.efil = el.dataset.v; return schedule();
     case 'etipo': ui.etipo = el.dataset.v; return schedule();
@@ -1656,7 +1687,7 @@ document.addEventListener('click', async e => {
     case 'pagar': { const o = occPorId(id); return o ? modalPagar(o) : toast('Essa conta já foi paga.'); }
     case 'conta-nova': return modalConta(null);
     case 'conta-edit': return modalConta(find('contas'));
-    case 'conta-del': { const k = find('contas'); if (await confirmar('Excluir a conta fixa ' + k.nome + '? Os pagamentos já lançados continuam nas despesas.', 'Excluir')) apagar('contas', k, k.nome); return; }
+    case 'conta-del': { const k = find('contas'); if (await confirmar('Excluir a conta ' + k.nome + '? Os pagamentos já lançados continuam nas despesas.', 'Excluir')) apagar('contas', k, k.nome); return; }
     case 'boleto-novo': return modalBoleto(null);
     case 'boleto-edit': return modalBoleto(find('apagar'));
     case 'boleto-del': { const b = find('apagar'); if (await confirmar('Excluir o boleto ' + b.descricao + '?', 'Excluir')) apagar('apagar', b, 'Boleto'); return; }
@@ -1737,7 +1768,7 @@ document.addEventListener('submit', async e => {
   if (t === 'conta') {
     const old = S.contas.find(x => x.id === f.dataset.id);
     const nome = d.nome.trim();
-    if (S.contas.some(x => x.id !== f.dataset.id && x.nome.toLowerCase() === nome.toLowerCase())) return toast('Já existe uma conta fixa com esse nome.');
+    if (S.contas.some(x => x.id !== f.dataset.id && x.nome.toLowerCase() === nome.toLowerCase())) return toast('Já existe uma conta com esse nome.');
     const r = {...(old || {desde: compet(Date.now())}), id: f.dataset.id, nome, dia: Math.min(31, Math.max(1, parseInt(d.dia) || 1)), valor: num(d.valor), cat: d.cat.trim() || 'Contas', apelidos: d.apelidos.trim(), ativo: d.ativo === '1'};
     if (!old && demo) r.demo = true;
     fechar(); await put('contas', r);
