@@ -192,7 +192,8 @@ tbody tr:hover{background:var(--soft)}
 .savebar{position:sticky;top:-22px;margin:-22px -22px 0;padding:12px 22px;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;z-index:3}
 .sheet header{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .sheet h2{font-size:24px}
-.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.f3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.rapidas{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.f3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 .ci{display:grid;gap:4px}.ci-l{display:grid;grid-template-columns:minmax(0,1fr) 70px 96px auto;gap:6px;align-items:center}.ci-ok{color:var(--ok);font-size:13px;font-weight:600}.ci-novo{color:var(--warn);font-size:13px;font-weight:600}.ci-info:empty{display:none}
 .li.cc{flex-wrap:wrap}.li.cc>div:first-child{flex:1 1 220px;min-width:0}.li.cc>.row{margin-left:auto}
 .chg{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:11px}.ckl{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;cursor:pointer}.ckl input{width:auto;margin:0}
@@ -427,6 +428,9 @@ async function sincronizar() {
 
 /* ---------- leitura de frases (mesma lógica do bot) ---------- */
 const CATEGORIAS = [
+  ['Refeições',['almoco','janta','jantar','lanche','refeicao','refeicoes','marmita','marmitex','quentinha']],
+  ['Combustível',['gasolina','combustivel','etanol','alcool','diesel','abastecimento','abastecer']],
+  ['Salários',['adiantamento','salario','salarios','pagamento do funcionario','diaria do funcionario']],
   ['Estoque',['capinha','capa','pelicula','carregador','cabo','fone','tela','bateria','peca','conector','adaptador']],
   ['Equipamentos',['impressora','maquina','estacao','solda','ferro','microscopio','computador','notebook','fonte','multimetro','soprador','lupa','separadora','laminadora']],
   ['Ferramentas',['chave','pinca','kit','ferramenta','espatula','manta']],
@@ -440,6 +444,8 @@ function catAuto(item) {
   for (const [nome, ps] of CATEGORIAS) for (const p of ps) { if (new RegExp('(^|[^a-z])' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + 's?([^a-z]|$)').test(t)) return nome; }
   return 'Outros';
 }
+/* nome de categoria digitado (#refeicao, salario…) vira o nome fixo da lista, para o relatório não separar a mesma coisa */
+function catFixa(c) { const k = semAcento(String(c).toLowerCase()).trim(); const f = CATEGORIAS.find(([n, ps]) => semAcento(n.toLowerCase()) === k || ps.includes(k) || semAcento(n.toLowerCase()).replace(/s$/, '').replace(/oe$/, 'ao') === k.replace(/s$/, '').replace(/oe$/, 'ao')); return f ? f[0] : c.charAt(0).toUpperCase() + c.slice(1); }
 function interpretar(linha) {
   let t = ' ' + linha.replace(/\s+/g, ' ').trim() + ' ';
   let categoria = '', parcelas = '', pagamento = '';
@@ -461,7 +467,7 @@ function interpretar(linha) {
     .replace(/\s+(com|no|na|em|de|do|da|por|via|e)$/i, '').replace(/^[\s\-–:,;.]+|[\s\-–:,;.]+$/g, '');
   if (!item) return null;
   item = item.charAt(0).toUpperCase() + item.slice(1);
-  categoria = categoria ? categoria.charAt(0).toUpperCase() + categoria.slice(1) : catAuto(item);
+  categoria = categoria ? catFixa(categoria) : catAuto(item);
   return {item, valor, pagamento, categoria};
 }
 
@@ -837,6 +843,7 @@ R.despesas = () => {
   const pv = interpretar(ui.dq || ''), kf = pv ? contaDaFrase(pv.item) : null;
   const quick = '<div class="card" style="margin-bottom:14px"><h3>Lançar despesa <small>escreva como no bot do Telegram</small></h3>' +
     '<form class="quick" data-form="desp"><input id="dQ" data-in="dq" placeholder="Ex.: sabão em pó 18,90 no pix" value="' + esc(ui.dq) + '" autocomplete="off"><div class="seg">' + ['Dia a dia','Montagem'].map(t => '<button type="button" data-act="dtipo" data-v="' + t + '" class="' + (ui.dtipo === t ? 'on' : '') + '">' + t + '</button>').join('') + '</div><button class="btn pri" type="submit">Lançar</button></form>' +
+    '<div class="rapidas"><span class="muted">Lançamento rápido:</span>' + DESP_RAPIDAS.map((r, i) => '<button type="button" class="btn sm" data-act="desp-rap" data-i="' + i + '">' + r.ico + ' ' + esc(r.item) + '</button>').join('') + '</div>' +
     '<div class="preview">' + (ui.dq ? (pv ? (kf ? 'Isso é a conta fixa <b>' + esc(kf.nome) + '</b>: vai marcar ' + esc(competNome((aPagar.find(o => o.conta && o.conta.id === kf.id) || {comp: compet(Date.now())}).comp)) + ' como paga · <b>' + brl(pv.valor) + '</b>' : 'Vai lançar: <b>' + esc(pv.item) + '</b> · <b>' + brl(pv.valor) + '</b> · ' + esc(pv.categoria) + (pv.pagamento ? ' · ' + esc(pv.pagamento) : '') + ' · ' + esc(ui.dtipo)) : 'Falta o valor. Ex.: sabão em pó 18,90') : 'Contas fixas (luz, aluguel…) são reconhecidas pelo nome ou apelido. Gastos avulsos entram como digitados.') + '</div></div>';
   const kpis = '<div class="kpis"><div class="kpi"><span>Falta pagar este mês</span><b class="fig-n ' + (atras.length ? 'down' : '') + '">' + brl(totAP) + '</b><small>' + aPagar.length + ' contas · ' + atras.length + ' atrasadas</small></div><div class="kpi"><span>Gasto do dia a dia no mês</span><b class="fig-n">' + brl(mesD) + '</b><small>entra no lucro do mês</small></div><div class="kpi"><span>Investido na montagem</span><b class="fig-n">' + brl(invest) + '</b><small>' + mont.length + ' lançamentos</small></div></div>';
   const tabs = '<div class="seg tabs">' + [['pagar','A pagar'],['lanc','Lançamentos'],['fixas','Contas fixas']].map(([k, n]) => '<button data-act="dtab" data-v="' + k + '" class="' + (ui.dtab === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
@@ -861,7 +868,7 @@ R.despesas = () => {
     const tipo = d => d.contaId ? 'Conta fixa' : d.apagarId ? 'Boleto' : ehMontagem(d) ? 'Montagem' : 'Dia a dia';
     corpo = '<div class="cols"><div><div class="toolbar"><div class="seg">' + [['todos','Todas'],['dia','Dia a dia'],['fixas','Contas e boletos'],['montagem','Montagem']].map(([k, n]) => '<button data-act="etipo" data-v="' + k + '" class="' + (ui.etipo === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div><input type="search" id="dsQ" data-in="q.desp" placeholder="Buscar despesa" value="' + esc(ui.q.desp || '') + '"><button class="btn sm" data-act="csv-import">Importar planilha do bot</button><button class="btn sm" data-act="csv-copiar">Copiar CSV</button></div>' +
       '<div class="tbl-wrap"><table class="stack"><thead><tr><th>Data</th><th>Item</th><th>Categoria</th><th>Pagamento</th><th class="n">Valor</th><th></th></tr></thead><tbody>' +
-      (l.map(d => '<tr><td>' + fdata(d.data) + '</td><td><b>' + esc(d.item) + '</b><div class="muted" style="font-size:13px">' + tipo(d) + (d.competencia ? ' · ' + esc(competNome(d.competencia)) : '') + (d.fornecedor ? ' · ' + esc(d.fornecedor) : '') + '</div></td><td>' + esc(d.cat) + '</td><td>' + esc(d.pagamento || '—') + '</td><td class="n">' + brl(d.valor) + '</td><td class="n"><button class="btn sm" data-act="desp-edit" data-id="' + esc(d.id) + '">Editar</button></td></tr>').join('') || '<tr><td colspan="6" class="empty">Nenhuma despesa lançada.</td></tr>') +
+      (l.map(d => '<tr><td>' + fdata(d.data) + '</td><td><b>' + esc(d.item) + '</b><div class="muted" style="font-size:13px">' + tipo(d) + (d.competencia ? ' · ' + esc(competNome(d.competencia)) : '') + (d.fornecedor ? ' · ' + esc(d.fornecedor) : '') + (d.funcionario ? ' · ' + esc(d.funcionario) : '') + '</div></td><td>' + esc(d.cat) + '</td><td>' + esc(d.pagamento || '—') + '</td><td class="n">' + brl(d.valor) + '</td><td class="n"><button class="btn sm" data-act="desp-edit" data-id="' + esc(d.id) + '">Editar</button></td></tr>').join('') || '<tr><td colspan="6" class="empty">Nenhuma despesa lançada.</td></tr>') +
       '</tbody></table></div></div>' +
       '<div class="card"><h3>Por categoria <small>' + brl(cats.reduce((s, c) => s + c[1], 0)) + '</small></h3><div class="bars">' + (cats.map(([c, v]) => '<div class="bar"><span style="background:none;height:auto;overflow:visible">' + esc(c) + '</span><span><b style="width:' + (v / mx * 100) + '%"></b></span><em>' + brl(v) + '</em></div>').join('') || '<div class="empty">Sem dados.</div>') + '</div></div></div>';
   }
@@ -1265,6 +1272,29 @@ async function salvarOS(entregar) {
 function modalDespesa(d) {
   abrir(cab('Editar despesa') + '<form class="grid" data-form="desp-edit" data-id="' + esc(d.id) + '"><label>Item<input name="item" required value="' + esc(d.item) + '"></label><div class="f2"><label>Valor (R$)<input name="valor" inputmode="decimal" value="' + esc(String(d.valor).replace('.', ',')) + '"></label><label>Data<input name="data" type="date" value="' + dkey(d.data) + '"></label></div><div class="f2"><label>Categoria<input name="cat" value="' + esc(d.cat) + '"></label><label>Pagamento<input name="pagamento" value="' + esc(d.pagamento || '') + '"></label></div><label>Tipo<select name="tipo"><option ' + (ehMontagem(d) ? 'selected' : '') + '>Montagem</option><option ' + (!ehMontagem(d) ? 'selected' : '') + '>Dia a dia</option></select></label><div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn dan" type="button" data-act="desp-del" data-id="' + esc(d.id) + '">Excluir</button></div></form>');
 }
+/* ---------- despesas do dia a dia já prontas: mesmo nome e categoria todo dia (relatório certinho) ---------- */
+const DESP_RAPIDAS = [
+  {item: 'Almoço', cat: 'Refeições', ico: '🍽️', dica: 'Almoço do funcionário'},
+  {item: 'Combustível', cat: 'Combustível', ico: '⛽', dica: 'Gasolina / combustível'},
+  {item: 'Adiantamento', cat: 'Salários', ico: '💵', dica: 'Adiantamento do salário', funcionario: true}
+];
+function modalDespRapida(i) {
+  const r = DESP_RAPIDAS[i]; if (!r) return;
+  const funcs = [...new Set(S.despesas.map(d => d.funcionario).filter(Boolean))];
+  abrir(cab(r.ico + ' ' + esc(r.item)) + '<p class="muted" style="margin:0">' + esc(r.dica) + ' · entra em <b>' + esc(r.cat) + '</b>, no dia a dia.</p><form class="grid" data-form="desp-rap" data-i="' + i + '">' +
+    '<div class="f2"><label>Valor (R$)<input name="valor" inputmode="decimal" required placeholder="0,00"></label><label>Pago com<select name="pagamento">' + PAGS_DESP.map(p => '<option>' + p + '</option>').join('') + '</select></label></div>' +
+    '<div class="f2"><label>Data<input name="data" type="date" value="' + dkey(Date.now()) + '"></label>' + (r.funcionario ? '<label>Funcionário (opcional)<input name="funcionario" list="funcList" placeholder="Nome"></label><datalist id="funcList">' + funcs.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>' : '<span></span>') + '</div>' +
+    '<div><button class="btn pri" type="submit">Lançar ' + esc(r.item.toLowerCase()) + '</button></div></form>', true);
+}
+async function salvarDespRapida(f, d) {
+  const r = DESP_RAPIDAS[+f.dataset.i], valor = num(d.valor); if (!r) return;
+  if (!(valor > 0)) return toast('Coloque o valor.');
+  const hoje = dkey(Date.now()) === d.data, data = !d.data || hoje ? Date.now() : new Date(d.data + 'T12:00').getTime();
+  const x = {id: uid(), data, item: r.item, valor, pagamento: d.pagamento, cat: r.cat, projeto: 'Operação', origem: 'sistema'};
+  if (r.funcionario && (d.funcionario || '').trim()) x.funcionario = d.funcionario.trim();
+  if (demo) x.demo = true;
+  fechar(); await put('despesas', x); toast(r.item + ' · ' + brl(valor) + ' lançado em ' + r.cat + '.', () => del('despesas', x.id));
+}
 /* ---------- compras a caminho: registra o que foi comprado e, quando chega, confere e dá entrada no estoque ---------- */
 const chaveNome = s => semAcento(String(s || '').toLowerCase()).replace(/\s+/g, ' ').trim();
 const prodPorNome = nome => { const k = chaveNome(nome); return k ? S.produtos.find(p => chaveNome(p.nome) === k) || null : null; };
@@ -1565,6 +1595,7 @@ document.addEventListener('click', async e => {
     case 'finalizar': return finalizar();
     case 'avulso': return modalAvulso();
     case 'vper': ui.vper = el.dataset.v; return schedule();
+    case 'desp-rap': return modalDespRapida(+el.dataset.i);
     case 'rper': ui.rper = el.dataset.v; return schedule();
     case 'efil': ui.efil = el.dataset.v; return schedule();
     case 'etipo': ui.etipo = el.dataset.v; return schedule();
@@ -1741,6 +1772,7 @@ document.addEventListener('submit', async e => {
     fechar(); await put('despesas', r); return toast('Despesa salva.');
   }
   if (t === 'pel') return salvarPelicula(f, d);
+  if (t === 'desp-rap') return salvarDespRapida(f, d);
   if (t === 'compra') return salvarCompra();
   if (t === 'chegada') return salvarChegada(f, d);
   if (t === 'troca') return addTroca(d);
