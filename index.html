@@ -474,13 +474,15 @@ function interpretar(linha) {
 
 /* ---------- contas ---------- */
 const ehMontagem = d => d.projeto === cfg().projetoMontagem;
+/* compra de produto para o estoque: por enquanto só aparece no relatório, não sai do caixa */
+const ehCompraEstoque = d => !!d.compraId || d.cat === 'Estoque';
 function resultado(a, b) {
-  let vendas = 0, servicos = 0, cmv = 0, pecasSo = 0, fretes = 0, despesas = 0, nv = 0, nvend = 0;
+  let vendas = 0, servicos = 0, cmv = 0, pecasSo = 0, fretes = 0, despesas = 0, compras = 0, nv = 0, nvend = 0;
   for (const v of S.vendas) { if (v.status === 'cancelada' || v.data < a || v.data >= b) continue; vendas += v.total; nv++; nvend++; cmv += v.itens.reduce((s, i) => s + (i.custo || 0) * i.qtd, 0); }
   for (const o of S.os) { if (o.status !== 'Entregue' || !o.entregueEm || o.entregueEm < a || o.entregueEm >= b) continue; servicos += num(o.valor); (o.pecas || []).forEach(p => { pecasSo += num(p.custo) * (p.qtd || 1); fretes += num(p.frete); }); nv++; }
-  for (const d of S.despesas) { if (ehMontagem(d) || d.data < a || d.data >= b) continue; despesas += d.valor; }
+  for (const d of S.despesas) { if (ehMontagem(d) || d.data < a || d.data >= b) continue; despesas += d.valor; if (ehCompraEstoque(d)) compras += d.valor; }
   const receita = vendas + servicos, pecas = pecasSo + fretes;
-  return {vendas, servicos, receita, cmv, pecas, pecasSo, fretes, bruto: receita - cmv - pecas, despesas, lucro: receita - cmv - pecas - despesas, atend: nv, nvend, ticket: nvend ? vendas / nvend : 0, lucroOS: servicos - pecas, caixa: vendas + servicos - pecas - despesas}; // caixa: produtos pelo valor cheio + lucro das OS (a peça já foi paga na hora) − tudo que saiu (contas, dia a dia, adiantamentos, boletos); montagem fica fora // ticket médio: só vendas de produtos (OS fica de fora)
+  return {vendas, servicos, receita, cmv, pecas, pecasSo, fretes, bruto: receita - cmv - pecas, despesas, lucro: receita - cmv - pecas - despesas, atend: nv, nvend, ticket: nvend ? vendas / nvend : 0, lucroOS: servicos - pecas, despCaixa: despesas - compras, compras, caixa: vendas + servicos - pecas - (despesas - compras)}; // caixa: produtos pelo valor cheio + lucro das OS (a peça já foi paga na hora) − tudo que saiu (contas, dia a dia, adiantamentos, boletos); montagem fica fora // ticket médio: só vendas de produtos (OS fica de fora)
 }
 const delta = (a, b) => { if (!b) return a ? '<small class="up">novo este mês</small>' : '<small>sem movimento</small>'; const p = (a - b) / Math.abs(b) * 100; return '<small class="' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '▲ ' : '▼ ') + Math.abs(p).toFixed(0) + '% vs mesmo período do mês passado</small>'; };
 const nextNum = (col, base) => S[col].reduce((m, x) => Math.max(m, x.num || 0), base) + 1;
@@ -619,7 +621,7 @@ R.painel = () => {
   return '<div class="kpis dia">' +
     '<div class="kpi"><span>Faturamento do dia</span><b class="fig-n">' + brl(d.receita) + '</b>' + vsOntem(d.receita, ontem.receita) + '</div>' +
     '<div class="kpi"><span>Lucro do dia</span><b class="fig-n ' + (d.lucro < 0 ? 'down' : '') + '">' + brl(d.lucro) + '</b><small>despesas do dia ' + brl(d.despesas) + '</small></div>' +
-    '<div class="kpi"><span>Total em caixa do dia</span><b class="fig-n ' + (d.caixa < 0 ? 'down' : '') + '">' + brl(d.caixa) + '</b><small>produtos ' + brl(d.vendas) + ' + lucro das OS ' + brl(d.lucroOS) + ' − despesas ' + brl(d.despesas) + '</small></div>' +
+    '<div class="kpi"><span>Total em caixa do dia</span><b class="fig-n ' + (d.caixa < 0 ? 'down' : '') + '">' + brl(d.caixa) + '</b><small>produtos ' + brl(d.vendas) + ' + lucro das OS ' + brl(d.lucroOS) + ' − despesas ' + brl(d.despCaixa) + '</small></div>' +
     '<div class="kpi"><span>OS na bancada</span><b class="fig-n">' + abertas.length + '</b><small>' + prontas.length + ' prontas · ' + atras.length + ' atrasadas</small></div>' +
   '</div>' +
   '<div class="card" style="margin-bottom:14px"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Bancada <span class="pill ok">Prontas · ' + prontas.length + '</span>' + (atras.length ? '<span class="pill bad">Atrasadas · ' + atras.length + '</span>' : '') + '<small style="margin-left:auto"><a href="#os" style="color:inherit">ver todas as OS</a></small></h3><div class="list">' +
@@ -664,7 +666,7 @@ function topoRelatorio() {
   '<div class="kpis">' +
     '<div class="kpi"><span>Faturamento ' + nm + '</span><b class="fig-n">' + brl(m.receita) + '</b>' + dl(m.receita, p && p.receita) + '</div>' +
     '<div class="kpi"><span>Lucro ' + nm + '</span><b class="fig-n ' + (m.lucro < 0 ? 'down' : '') + '">' + brl(m.lucro) + '</b>' + dl(m.lucro, p && p.lucro) + '</div>' +
-    '<div class="kpi"><span>Total em caixa ' + nm + '</span><b class="fig-n ' + (m.caixa < 0 ? 'down' : '') + '">' + brl(m.caixa) + '</b><small>produtos ' + brl(m.vendas) + ' + lucro das OS ' + brl(m.lucroOS) + ' − despesas ' + brl(m.despesas) + ' (sem montagem)</small></div>' +
+    '<div class="kpi"><span>Total em caixa ' + nm + '</span><b class="fig-n ' + (m.caixa < 0 ? 'down' : '') + '">' + brl(m.caixa) + '</b><small>produtos ' + brl(m.vendas) + ' + lucro das OS ' + brl(m.lucroOS) + ' − despesas ' + brl(m.despCaixa) + ' (sem montagem e sem compras de estoque)</small></div>' +
     '<div class="kpi"><span>Ticket médio ' + nm + '</span><b class="fig-n">' + brl(m.ticket) + '</b><small>' + m.nvend + ' venda' + (m.nvend === 1 ? '' : 's') + ' de produto · sem OS</small></div>' +
   '</div>' +
   '<div class="cols"><div class="card"><h3>Entradas e despesas, últimos 30 dias <small>por dia</small></h3><div class="fig"><svg id="chartSvg" data-dias="30" role="img" aria-label="Gráfico diário de entradas e despesas"></svg></div><div class="legend"><span><i style="background:var(--brand2)"></i>Vendas e serviços</span><span><i style="background:var(--coral)"></i>Despesas do dia a dia</span></div></div>' + retornoMontagem() + '</div>';
