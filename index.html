@@ -639,14 +639,26 @@ function retornoMontagem() {
   return '<div class="card payback"><h3>Retorno da montagem</h3><span class="fig-n">' + pct.toFixed(0) + '%</span><div class="meter"><b style="width:' + pct + '%"></b></div><p>' + brl(Math.max(0, acum)) + ' de lucro acumulado sobre ' + brl(invest) + ' investidos.</p><p>' + esc(prev) + '</p><p style="margin-top:12px"><a href="#despesas" style="color:var(--lime)">Ver gastos da montagem</a></p></div>';
 }
 /* números do mês e gráfico de 30 dias (ficam em Relatórios) */
+/* período dos números do topo de Relatórios: semana, um mês (escolhido na lista) ou valor total (tudo) */
+function periodoRel() {
+  const per = ui.rper || 'mes', agora = Date.now();
+  if (per === 'semana') { const dow = (new Date().getDay() + 6) % 7, a = hoje0() - dow * DAY; return {a, b: agora + 1, pa: a - 7 * DAY, pb: agora - 7 * DAY + 1, nome: 'desta semana', cmp: 'mesma altura da semana passada'}; }
+  if (per === 'tudo') { const ds = [...S.vendas.map(v => v.data), ...S.os.map(o => o.entregueEm || o.data)].filter(Boolean); return {a: 0, b: agora + DAY, nome: 'total', desde: ds.length ? Math.min(...ds) : 0}; }
+  const [a, b] = mesRange(ui.rmes), [pa, pb] = mesRange(ui.rmes - 1), atual = ui.rmes === 0;
+  return {a, b: atual ? agora + 1 : b, pa, pb: atual ? Math.min(pb, pa + (agora - a) + 1) : pb, nome: atual ? 'deste mês' : 'de ' + MESES[new Date(a).getMonth()] + '/' + new Date(a).getFullYear(), cmp: atual ? 'mesmo período do mês passado' : 'mês anterior'};
+}
 function topoRelatorio() {
-  const [ma] = mesRange(0), [pa, pb] = mesRange(-1);
-  const m = resultado(ma, Date.now() + 1), p = resultado(pa, Math.min(pb, pa + (Date.now() - ma) + 1));
-  return '<div class="kpis">' +
-    '<div class="kpi"><span>Faturamento deste mês</span><b class="fig-n">' + brl(m.receita) + '</b>' + delta(m.receita, p.receita) + '</div>' +
-    '<div class="kpi"><span>Lucro deste mês</span><b class="fig-n ' + (m.lucro < 0 ? 'down' : '') + '">' + brl(m.lucro) + '</b>' + delta(m.lucro, p.lucro) + '</div>' +
-    '<div class="kpi"><span>Total em caixa deste mês</span><b class="fig-n ' + (m.caixa < 0 ? 'down' : '') + '">' + brl(m.caixa) + '</b><small>produtos ' + brl(m.vendas) + ' + lucro das OS ' + brl(m.lucroOS) + '</small></div>' +
-    '<div class="kpi"><span>Ticket médio deste mês</span><b class="fig-n">' + brl(m.ticket) + '</b><small>' + m.nvend + ' venda' + (m.nvend === 1 ? '' : 's') + ' de produto no mês · sem OS</small></div>' +
+  const P = periodoRel(), m = resultado(P.a, P.b), p = P.pa != null ? resultado(P.pa, P.pb) : null, per = ui.rper || 'mes';
+  const dl = (a, b) => { if (!p) return '<small>' + (P.desde ? 'desde ' + fdata(P.desde) : 'todos os lançamentos') + '</small>'; if (!b) return a ? '<small class="up">sem movimento no ' + (per === 'semana' ? 'período anterior' : 'mês anterior') + '</small>' : '<small>sem movimento</small>'; const x = (a - b) / Math.abs(b) * 100; return '<small class="' + (x >= 0 ? 'up' : 'down') + '">' + (x >= 0 ? '▲ ' : '▼ ') + Math.abs(x).toFixed(0) + '% vs ' + P.cmp + '</small>'; };
+  const opts = []; for (let i = 0; i >= -11; i--) { const [x] = mesRange(i); opts.push('<option value="' + i + '" ' + (i === ui.rmes ? 'selected' : '') + '>' + MESES[new Date(x).getMonth()] + '/' + new Date(x).getFullYear() + '</option>'); }
+  const nm = P.nome === 'total' ? '(valor total)' : P.nome;
+  return '<div class="toolbar"><div class="seg" role="group" aria-label="Período">' + [['semana', 'Esta semana'], ['mes', 'Mês'], ['tudo', 'Valor total']].map(([v, n]) => '<button data-act="rper" data-v="' + v + '" class="' + (per === v ? 'on' : '') + '">' + n + '</button>').join('') + '</div>' +
+    (per === 'mes' ? '<select id="rMesTopo" data-ch="rmes" style="max-width:200px" aria-label="Escolher o mês">' + opts.join('') + '</select>' : '') + '</div>' +
+  '<div class="kpis">' +
+    '<div class="kpi"><span>Faturamento ' + nm + '</span><b class="fig-n">' + brl(m.receita) + '</b>' + dl(m.receita, p && p.receita) + '</div>' +
+    '<div class="kpi"><span>Lucro ' + nm + '</span><b class="fig-n ' + (m.lucro < 0 ? 'down' : '') + '">' + brl(m.lucro) + '</b>' + dl(m.lucro, p && p.lucro) + '</div>' +
+    '<div class="kpi"><span>Total em caixa ' + nm + '</span><b class="fig-n ' + (m.caixa < 0 ? 'down' : '') + '">' + brl(m.caixa) + '</b><small>produtos ' + brl(m.vendas) + ' + lucro das OS ' + brl(m.lucroOS) + '</small></div>' +
+    '<div class="kpi"><span>Ticket médio ' + nm + '</span><b class="fig-n">' + brl(m.ticket) + '</b><small>' + m.nvend + ' venda' + (m.nvend === 1 ? '' : 's') + ' de produto · sem OS</small></div>' +
   '</div>' +
   '<div class="cols"><div class="card"><h3>Entradas e despesas, últimos 30 dias <small>por dia</small></h3><div class="fig"><svg id="chartSvg" data-dias="30" role="img" aria-label="Gráfico diário de entradas e despesas"></svg></div><div class="legend"><span><i style="background:var(--brand2)"></i>Vendas e serviços</span><span><i style="background:var(--coral)"></i>Despesas do dia a dia</span></div></div>' + retornoMontagem() + '</div>';
 }
@@ -1553,6 +1565,7 @@ document.addEventListener('click', async e => {
     case 'finalizar': return finalizar();
     case 'avulso': return modalAvulso();
     case 'vper': ui.vper = el.dataset.v; return schedule();
+    case 'rper': ui.rper = el.dataset.v; return schedule();
     case 'efil': ui.efil = el.dataset.v; return schedule();
     case 'etipo': ui.etipo = el.dataset.v; return schedule();
     case 'dtipo': ui.dtipo = el.dataset.v; return schedule();
