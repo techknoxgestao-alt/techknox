@@ -157,6 +157,7 @@ tbody tr:hover{background:var(--soft)}
 .till .tot b{font:700 clamp(30px,3vw,38px) "Inter Tight",sans-serif;color:var(--lime);white-space:nowrap}
 .till .btn.pri{background:var(--lime);border-color:var(--lime);color:#00463c;justify-content:center;min-height:50px;font-size:17px}
 .till .empty{color:#cfe7de}
+.cartbar{display:none}.till-x{display:none}
 /* OS board */
 .board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
 .colk{background:var(--soft);border-radius:14px;padding:10px;display:grid;gap:8px;align-content:start;scroll-snap-align:start;min-height:180px}
@@ -230,6 +231,10 @@ details[open] summary{margin-bottom:10px}
 .side-foot{display:none}
 .cols,.pdv{grid-template-columns:1fr}
 .till{position:static}
+.cartbar{display:flex;position:sticky;top:58px;z-index:8;width:100%;justify-content:space-between;align-items:center;gap:10px;margin:0 0 12px;padding:10px 14px;border:0;border-radius:12px;background:var(--brand);color:#fff;font:inherit;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+.cartbar .cb-go{background:var(--lime);color:#00463c;font-weight:700;border-radius:9px;padding:7px 14px}
+.till{display:none}.till.aberta{display:grid;position:fixed;left:0;right:0;bottom:0;top:auto;max-height:88vh;overflow:auto;z-index:40;border-radius:18px 18px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.45)}
+.till-x{display:inline-flex;margin-left:auto;background:#0b5a4d;border:1px solid #2b7a6c;color:#fff;border-radius:9px;width:36px;height:36px;align-items:center;justify-content:center;font-size:16px;cursor:pointer}
 }
 @media(max-width:600px){
 .cols3,.cols2,.f2{grid-template-columns:1fr}.f3{grid-template-columns:1fr 1fr}.ci-l{grid-template-columns:minmax(0,1fr) 58px 80px auto}
@@ -786,34 +791,42 @@ function drawChart() {
 }
 
 /* Vender (caixa) */
+/* desconto da venda: em R$, em % ou pelo valor que o cliente pagou (negociação) */
+const DMODOS = [['rs', 'Desconto R$'], ['pct', 'Desconto %'], ['pago', 'Valor pago']];
+function descontoPdv(sub) { const v = num(pdv.desc), m = pdv.dmodo || 'rs'; if (!(v > 0) || !sub) return 0; const d = m === 'pct' ? sub * Math.min(v, 100) / 100 : m === 'pago' ? sub - v : v; return Math.round(Math.max(0, Math.min(d, sub)) * 100) / 100; }
 R.vender = () => {
   const cats = catsUsadas();
   const q = semAcento(pdv.q.toLowerCase());
   const lista = S.produtos.filter(p => (!pdv.cat || p.cat === pdv.cat) && (!q || semAcento((p.nome + ' ' + (p.sku || '')).toLowerCase()).includes(q))).sort((a, b) => a.nome.localeCompare(b.nome));
-  const sub = cart.reduce((s, i) => s + i.preco * i.qtd, 0), desc = Math.min(num(pdv.desc), sub), total = sub - desc;
+  const sub = cart.reduce((s, i) => s + i.preco * i.qtd, 0), desc = descontoPdv(sub), total = sub - desc, nIt = cart.reduce((s, i) => s + i.qtd, 0);
+  if (!cart.length) ui.till = false;
   const troco = pdv.pag === 'Dinheiro' && num(pdv.recebido) > 0 ? num(pdv.recebido) - total : null;
-  return '<div class="pdv"><div>' +
+  return (cart.length ? '<button type="button" class="cartbar" data-act="pdv-abrir"><span>🛒 <b>' + nIt + '</b> ' + (nIt === 1 ? 'item' : 'itens') + ' · <b>' + brl(total) + '</b></span><span class="cb-go">Vender ›</span></button>' : '') +
+    '<div class="pdv"><div>' +
     '<div class="toolbar"><input type="search" id="pdvQ" data-in="pdv.q" placeholder="Buscar produto ou código" value="' + esc(pdv.q) + '"><select id="pdvCat" data-ch="pdv.cat"><option value="">Todas as categorias</option>' + cats.map(c => '<option ' + (c === pdv.cat ? 'selected' : '') + '>' + esc(c) + '</option>').join('') + '</select><button class="btn" data-act="pel-troca">' + ico('mais') + 'Troca de película</button><button class="btn" data-act="avulso">' + ico('mais') + 'Item avulso</button></div>' +
     '<div class="pgrid">' + (lista.map(p => '<button class="pcard" data-act="cart-add" data-id="' + esc(p.id) + '" ' + (p.estoque <= 0 ? 'disabled' : '') + '><span class="pc-top">' + thumb(p, 44) + '<span class="t">' + esc(p.nome) + '</span></span><span class="e">' + esc(p.cat || '') + ' · ' + (p.estoque <= 0 ? 'sem estoque' : p.estoque + ' em estoque') + '</span><span class="p">' + brl(p.preco) + '</span></button>').join('') || '<div class="empty">Nenhum produto encontrado. Cadastre em Estoque ou use Item avulso.</div>') + '</div>' +
   '</div>' +
-  '<aside class="till"><h3>Venda atual</h3><div class="items">' +
+  '<aside class="till' + (ui.till ? ' aberta' : '') + '"><h3 style="display:flex;align-items:center;gap:8px">Venda atual<button type="button" class="till-x" data-act="pdv-fechar" aria-label="Voltar aos produtos">✕</button></h3><div class="items">' +
     (cart.map((i, k) => i.troca ? '<div class="it"><div><div>' + esc(i.nome) + '</div><small>' + i.qtd + (i.qtd > 1 ? ' películas usadas' : ' película usada') + ' · cobrado ' + brl(i.preco * i.qtd) + '</small></div><div class="qty"><button data-act="cart-tirar" data-k="' + k + '" aria-label="Tirar da venda">✕</button></div></div>' : '<div class="it"><div><div>' + esc(i.nome) + '</div><small>' + brl(i.preco) + ' cada</small></div><div class="qty"><button data-act="cart-menos" data-k="' + k + '" aria-label="Diminuir">−</button><b class="mono" style="min-width:22px;text-align:center">' + i.qtd + '</b><button data-act="cart-mais" data-k="' + k + '" aria-label="Aumentar">+</button></div></div>').join('') || '<div class="empty">Toque nos produtos para adicionar.</div>') +
   '</div>' +
-  '<div class="f2"><label>Desconto (R$)<input id="pdvDesc" data-in="pdv.desc" inputmode="decimal" value="' + esc(pdv.desc) + '" placeholder="0,00"></label><label>Cliente<select id="pdvCli" data-ch="pdv.cliente"><option value="">Não informado</option>' + [...S.clientes].sort((a, b) => a.nome.localeCompare(b.nome)).map(c => '<option value="' + esc(c.id) + '" ' + (c.id === pdv.cliente ? 'selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></label></div>' +
+  '<div class="seg" role="group" aria-label="Tipo de desconto">' + DMODOS.map(([v, n]) => '<button data-act="pdv-dmodo" data-v="' + v + '" class="' + ((pdv.dmodo || 'rs') === v ? 'on' : '') + '">' + n + '</button>').join('') + '</div>' +
+  '<div class="f2"><label>' + ({rs: 'Desconto (R$)', pct: 'Desconto (%)', pago: 'Cliente pagou (R$)'})[pdv.dmodo || 'rs'] + '<input id="pdvDesc" data-in="pdv.desc" inputmode="decimal" value="' + esc(pdv.desc) + '" placeholder="' + ((pdv.dmodo || 'rs') === 'pct' ? 'Ex.: 10' : '0,00') + '"></label><label>Cliente<select id="pdvCli" data-ch="pdv.cliente"><option value="">Não informado</option>' + [...S.clientes].sort((a, b) => a.nome.localeCompare(b.nome)).map(c => '<option value="' + esc(c.id) + '" ' + (c.id === pdv.cliente ? 'selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></label></div>' +
   '<label>Data da venda<input id="pdvData" type="date" data-ch="pdv.data" max="' + dkey(Date.now()) + '" value="' + (pdv.data || dkey(Date.now())) + '"></label>' + (pdv.data && pdv.data !== dkey(Date.now()) ? '<div class="s" style="color:var(--warn);margin-top:-4px">Venda de outro dia: entra no faturamento de ' + fdata(new Date(pdv.data + 'T12:00').getTime()) + '.</div>' : '') +
   '<div class="seg" role="group" aria-label="Forma de pagamento">' + PAGS.map(p => '<button data-act="pdv-pag" data-v="' + p + '" class="' + (p === pdv.pag ? 'on' : '') + '">' + p + '</button>').join('') + '</div>' +
   (pdv.pag === 'Dinheiro' ? '<label>Valor recebido<input id="pdvRec" data-in="pdv.recebido" inputmode="decimal" value="' + esc(pdv.recebido) + '" placeholder="0,00"></label>' + (troco != null ? '<div class="tot"><span>Troco</span><b style="font-size:22px">' + brl(Math.max(0, troco)) + '</b></div>' : '') : '') +
-  '<div class="tot"><span>' + (desc ? 'Subtotal ' + brl(sub) + ' − ' + brl(desc) : 'Total') + '</span><b>' + brl(total) + '</b></div>' +
+  (desc ? '<div class="s" style="color:#cfe7de;margin-top:-4px">Valor original <b>' + brl(sub) + '</b> · desconto <b>' + brl(desc) + '</b> (' + (desc / sub * 100).toFixed(1).replace('.', ',') + '%)</div>' : '') +
+  '<div class="tot"><span>' + (desc ? 'Total com desconto' : 'Total') + '</span><b>' + brl(total) + '</b></div>' +
   '<button class="btn pri" data-act="finalizar">Finalizar venda</button>' + (cart.length ? '<button class="btn sm" style="justify-content:center;background:transparent;color:#cfe7de;border-color:#2b7a6c" data-act="cart-limpar">Limpar</button>' : '') +
   '</aside></div>';
 };
 async function finalizar() {
   if (!cart.length) return toast('Adicione pelo menos um item.');
   for (const i of cart) { const p = S.produtos.find(x => x.id === i.pid); const q = cart.filter(x => x.pid && x.pid === i.pid).reduce((s, x) => s + x.qtd, 0); if (i.pid && (!p || p.estoque < q)) return toast('Estoque insuficiente de ' + (p ? p.nome : i.nome) + '.'); }
-  const sub = cart.reduce((s, i) => s + i.preco * i.qtd, 0), desc = Math.min(num(pdv.desc), sub);
+  const sub = cart.reduce((s, i) => s + i.preco * i.qtd, 0), desc = descontoPdv(sub);
+  if (pdv.dmodo === 'pago' && num(pdv.desc) > sub) return toast('O valor pago está maior que o total (' + brl(sub) + ').');
   const v = {id: uid(), num: nextNum('vendas', 0), data: dataEscolhida(pdv.data) || Date.now(), itens: cart.map(i => ({...i})), subtotal: sub, desconto: desc, total: sub - desc, pagamento: pdv.pag, clienteId: pdv.cliente, clienteNome: clienteNome(pdv.cliente), status: 'ok'};
   if (demo) v.demo = true;
-  cart = []; Object.assign(pdv, {desc:'', recebido:'', cliente:'', data:''});
+  cart = []; ui.till = false; Object.assign(pdv, {desc:'', recebido:'', cliente:'', data:'', dmodo:'rs'});
   await put('vendas', v);
   for (const i of v.itens) if (i.pid) mexerEstoque(i.pid, -i.qtd);
   toast('Venda #' + v.num + ' finalizada: ' + brl(v.total) + (dkey(v.data) !== dkey(Date.now()) ? ' (lançada em ' + fdata(v.data) + ')' : ''));
@@ -1695,6 +1708,9 @@ document.addEventListener('click', async e => {
     case 'cart-menos': { const k = +el.dataset.k; if (--cart[k].qtd <= 0) cart.splice(k, 1); return schedule(); }
     case 'cart-limpar': cart = []; return schedule();
     case 'pdv-pag': pdv.pag = el.dataset.v; return schedule();
+    case 'pdv-dmodo': if ((pdv.dmodo || 'rs') !== el.dataset.v) { pdv.dmodo = el.dataset.v; pdv.desc = ''; } return schedule();
+    case 'pdv-abrir': ui.till = true; return schedule();
+    case 'pdv-fechar': ui.till = false; return schedule();
     case 'finalizar': return finalizar();
     case 'avulso': return modalAvulso();
     case 'vper': ui.vper = el.dataset.v; return schedule();
