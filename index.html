@@ -666,15 +666,15 @@ function periodoRel() {
 function caixaDetalhe(P) {
   const {a, b} = P, nm = P.nome === 'total' ? 'desde o início' : P.nome;
   const linhas = [], porPag = {}, addPag = (pg, e, s) => { const k = String(pg || '').trim() || 'Não informado'; const K = k.charAt(0).toUpperCase() + k.slice(1).toLowerCase(); porPag[K] = porPag[K] || {e: 0, s: 0}; porPag[K].e += e; porPag[K].s += s; };
-  let vend = 0, nVend = 0, nCanc = 0, osVal = 0, nOS = 0, pec = 0, fre = 0, comp = 0, mont = 0, adiant = 0, nAd = 0, fiado = 0, nFi = 0, aReceber = 0, nAR = 0, recFi = 0, nRecFi = 0;
+  let vend = 0, nVend = 0, nCanc = 0, osVal = 0, nOS = 0, pec = 0, fre = 0, comp = 0, mont = 0, adiant = 0, nAd = 0, fiado = 0, nFi = 0, aReceber = 0, nAR = 0, recFi = 0, nRecFi = 0; const recLista = [];
   const cats = {};
   S.vendas.forEach(v => { if (v.data < a || v.data >= b) return; if (v.status === 'cancelada') { nCanc++; return; }
     vend += num(v.total); nVend++; addPag(v.pagamento, num(v.total), 0);
     linhas.push({t: v.data, txt: 'Venda #' + v.num + ' · ' + (v.itens || []).map(i => i.qtd + '× ' + i.nome).join(', '), pag: v.pagamento, v: num(v.total)}); });
   S.os.forEach(o => {
     if (devendoAberto(o)) { fiado += num(o.devendo); nFi++; }
-    if (num(o.devendo) && o.devendoPagoEm >= a && o.devendoPagoEm < b) { recFi += num(o.devendo); nRecFi++; addPag(o.devendoPag, num(o.devendo), 0);
-      linhas.push({t: o.devendoPagoEm, txt: 'Recebido OS #' + o.num + ' · ' + (o.clienteNome || '') + ' pagou o que ficou devendo', pag: o.devendoPag, v: num(o.devendo)}); }
+    if (num(o.devendo) && o.devendoPagoEm >= a && o.devendoPagoEm < b) { recFi += num(o.devendo); nRecFi++; addPag(o.devendoPag, num(o.devendo), 0); recLista.push(o);
+      linhas.push({t: o.devendoPagoEm, txt: 'Pendência paga · OS #' + o.num + ' · ' + (o.clienteNome || '') + ' (serviço entregue em ' + fdata(o.entregueEm || o.devendoEm) + ', já faturado nesse dia)', pag: o.devendoPag, v: num(o.devendo)}); }
     if (o.status !== 'Entregue' || !o.entregueEm) {
       if (o.status !== 'Cancelada' && num(o.adiantamento) && o.adiantEm >= a && o.adiantEm < b) { adiant += num(o.adiantamento); nAd++; }
       if (o.status !== 'Cancelada' && OS_STATUS.includes(o.status) && num(o.valor)) { aReceber += faltaOS(o); nAR++; }
@@ -698,7 +698,7 @@ function caixaDetalhe(P) {
   const L = (n, v, cls, sub) => '<tr class="' + (cls || '') + '"><td>' + n + (sub ? '<div class="muted" style="font-size:12.5px">' + sub + '</div>' : '') + '</td><td class="n ' + (v < 0 ? 'down' : '') + '">' + (v < 0 ? '− ' + brl(-v) : brl(v)) + '</td></tr>';
   const conta = L('(+) Vendas de produtos', vend, '', nVend + ' venda' + (nVend === 1 ? '' : 's') + ', valor cheio' + (nCanc ? ' · ' + nCanc + ' cancelada' + (nCanc === 1 ? '' : 's') + ' fora' : '')) +
     L('(+) Serviços de OS entregues', osVal, '', nOS + ' OS entregue' + (nOS === 1 ? '' : 's') + ' no período · só o que foi pago (adiantamento + o que pagou na entrega)') +
-    (recFi ? L('(+) Recebido de quem ficou devendo', recFi, '', nRecFi + ' pagamento' + (nRecFi === 1 ? '' : 's')) : '') +
+    (recFi ? L('(+) Recebido de pendências (quem ficou devendo)', recFi, '', nRecFi + ' pagamento' + (nRecFi === 1 ? '' : 's') + ' · entra só no caixa, não no faturamento deste período' + recLista.sort((x, y) => x.devendoPagoEm - y.devendoPagoEm).map(o => '<br>• OS #' + o.num + ' · ' + esc(o.clienteNome || '') + ': ' + brl(o.devendo) + ' pago em ' + fdata(o.devendoPagoEm) + ', serviço de ' + fdata(o.entregueEm || o.devendoEm)).join('')) : '') +
     L('(−) Peças usadas nas OS', -pec) + L('(−) Fretes das peças', -fre) +
     Object.entries(cats).sort((x, y) => y[1] - x[1]).map(([k, v]) => L('(−) Despesa: ' + esc(k), -v)).join('') +
     L('<b>= Total em caixa</b>', caixa, 'sum');
@@ -746,7 +746,7 @@ function movimentosHoje() {
   S.os.forEach(o => { const ad = num(o.adiantamento);
     if (ad && o.adiantEm >= a && o.adiantEm < b && o.status !== 'Cancelada') l.push({t: o.adiantEm, tipo: 'Adiantamento OS #' + o.num, desc: o.aparelho + ' · ' + o.clienteNome + ' · serviço de ' + brl(o.valor), v: ad, pag: o.adiantPag});
     const dev = num(o.devendo);
-    if (dev && o.devendoPagoEm >= a && o.devendoPagoEm < b) l.push({t: o.devendoPagoEm, tipo: 'Recebido (devendo) OS #' + o.num, desc: o.aparelho + ' · ' + o.clienteNome, v: dev, pag: o.devendoPag});
+    if (dev && o.devendoPagoEm >= a && o.devendoPagoEm < b) l.push({t: o.devendoPagoEm, tipo: 'Pendência paga OS #' + o.num, desc: o.aparelho + ' · ' + o.clienteNome + ' · serviço de ' + fdata(o.entregueEm || o.devendoEm), v: dev, pag: o.devendoPag});
     if (o.status !== 'Entregue' || !o.entregueEm || o.entregueEm < a || o.entregueEm >= b) return;
     l.push({t: o.entregueEm, tipo: 'OS #' + o.num, desc: o.aparelho + ' · ' + o.clienteNome + (ad ? ' · adiantou ' + brl(ad) : '') + (dev ? ' · FICOU DEVENDO ' + brl(dev) : '') + (ad || dev ? ' (total ' + brl(o.valor) + ')' : ''), v: faltaOS(o) - dev, pag: o.pagamento}); });
   S.despesas.forEach(d => { if (ehMontagem(d) || d.data < a || d.data >= b) return;
@@ -1737,8 +1737,11 @@ document.addEventListener('click', async e => {
     case 'os-devendo': { const o = el.dataset.src === 'os-final-pag' ? edit : find('os'); if (!o) return; return modalDevendo(o, el.dataset.src); }
     case 'os-devendo-voltar': { const o = el.dataset.src === 'os-final-pag' ? edit : find('os'); if (!o) return fechar(); return modalEntrega(o, el.dataset.src); }
     case 'rec-receber': { const o = find('os'); if (!o) return;
-      return abrir(cab('Receber de ' + esc(o.clienteNome)) + '<p style="margin:0">OS #' + o.num + ' · ' + esc(o.aparelho) + '</p><p style="margin:0">Valor devendo: <b class="down" style="font-size:20px">' + brl(o.devendo) + '</b> · combinado para ' + fdata(o.devendoVenc) + '</p><p style="margin:0">Como o cliente pagou?</p><div class="row">' + PAGS.map(p => '<button class="btn" data-act="rec-pag" data-id="' + esc(o.id) + '" data-v="' + p + '">' + p + '</button>').join('') + '</div>', true); }
-    case 'rec-pag': { const o = find('os'); if (!o) return; fechar(); await put('os', {...clean(o), devendoPagoEm: Date.now(), devendoPag: el.dataset.v}); return toast('Recebido ' + brl(o.devendo) + ' de ' + o.clienteNome + ' no ' + el.dataset.v + '.'); }
+      return abrir(cab('Receber de ' + esc(o.clienteNome)) + '<p style="margin:0">OS #' + o.num + ' · ' + esc(o.aparelho) + '</p><p style="margin:0">Valor devendo: <b class="down" style="font-size:20px">' + brl(o.devendo) + '</b> · combinado para ' + fdata(o.devendoVenc) + '</p><p class="muted" style="margin:0;font-size:13px">Serviço entregue em ' + fdata(o.entregueEm || o.devendoEm) + ': o faturamento fica nesse dia. Este valor entra só no caixa, no dia do pagamento.</p><label>Dia em que o cliente pagou<input id="recData" type="date" min="' + dkey(o.entregueEm || o.devendoEm || Date.now()) + '" max="' + dkey(Date.now()) + '" value="' + dkey(Date.now()) + '"></label><p style="margin:0">Como o cliente pagou?</p><div class="row">' + PAGS.map(p => '<button class="btn" data-act="rec-pag" data-id="' + esc(o.id) + '" data-v="' + p + '">' + p + '</button>').join('') + '</div>', true); }
+    case 'rec-pag': { const o = find('os'); if (!o) return; const di = $('#recData'), ds = di && di.value, hj = dkey(Date.now());
+      if (ds && ds > hj) return toast('A data do pagamento não pode ser depois de hoje.');
+      const quando = dataEscolhida(ds) || Date.now(); fechar(); await put('os', {...clean(o), devendoPagoEm: quando, devendoPag: el.dataset.v});
+      return toast('Recebido ' + brl(o.devendo) + ' de ' + o.clienteNome + ' no ' + el.dataset.v + (dkey(quando) !== hj ? ' (lançado em ' + fdata(quando) + ')' : '') + '.'); }
     case 'atualizar': {
       toast('Atualizando…');
       if (!demo) { for (let i = 0; sincronizando && i < 60; i++) await new Promise(r => setTimeout(r, 500)); try { await sincronizar(); } catch (x) {} try { await Promise.all([IDB.set('S', clean(S)), IDB.set('fila', fila), IDB.set('meta', meta)]); } catch (x) {} }
