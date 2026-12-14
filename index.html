@@ -477,12 +477,13 @@ const ehMontagem = d => d.projeto === cfg().projetoMontagem;
 /* compra de produto para o estoque: por enquanto só aparece no relatório, não sai do caixa */
 const ehCompraEstoque = d => !!d.compraId || d.cat === 'Estoque';
 function resultado(a, b) {
-  let vendas = 0, servicos = 0, cmv = 0, pecasSo = 0, fretes = 0, despesas = 0, compras = 0, nv = 0, nvend = 0;
+  let vendas = 0, servicos = 0, servRec = 0, cmv = 0, pecasSo = 0, fretes = 0, despesas = 0, compras = 0, nv = 0, nvend = 0;
   for (const v of S.vendas) { if (v.status === 'cancelada' || v.data < a || v.data >= b) continue; vendas += v.total; nv++; nvend++; cmv += v.itens.reduce((s, i) => s + (i.custo || 0) * i.qtd, 0); }
-  for (const o of S.os) { if (o.status !== 'Entregue' || !o.entregueEm || o.entregueEm < a || o.entregueEm >= b) continue; servicos += num(o.valor); (o.pecas || []).forEach(p => { pecasSo += num(p.custo) * (p.qtd || 1); fretes += num(p.frete); }); nv++; }
+  for (const o of S.os) { if (o.status !== 'Entregue' || !o.entregueEm || o.entregueEm < a || o.entregueEm >= b) continue; servicos += num(o.valor); servRec += num(o.valor) - num(o.devendo); (o.pecas || []).forEach(p => { pecasSo += num(p.custo) * (p.qtd || 1); fretes += num(p.frete); }); nv++; }
+  for (const o of S.os) if (num(o.devendo) && o.devendoPagoEm >= a && o.devendoPagoEm < b) servRec += num(o.devendo); // quem ficou devendo: entra no caixa quando paga
   for (const d of S.despesas) { if (ehMontagem(d) || d.data < a || d.data >= b) continue; despesas += d.valor; if (ehCompraEstoque(d)) compras += d.valor; }
   const receita = vendas + servicos, pecas = pecasSo + fretes;
-  return {vendas, servicos, receita, cmv, pecas, pecasSo, fretes, bruto: receita - cmv - pecas, despesas, lucro: receita - cmv - pecas - (despesas - compras), atend: nv, nvend, ticket: nvend ? vendas / nvend : 0, lucroOS: servicos - pecas, despCaixa: despesas - compras, compras, caixa: vendas + servicos - pecas - (despesas - compras)}; // caixa: produtos pelo valor cheio + lucro das OS (a peça já foi paga na hora) − tudo que saiu (contas, dia a dia, adiantamentos, boletos); montagem fica fora // ticket médio: só vendas de produtos (OS fica de fora)
+  return {vendas, servicos, receita, cmv, pecas, pecasSo, fretes, bruto: receita - cmv - pecas, despesas, lucro: receita - cmv - pecas - (despesas - compras), atend: nv, nvend, ticket: nvend ? vendas / nvend : 0, lucroOS: servRec - pecas, servRec, despCaixa: despesas - compras, compras, caixa: vendas + servRec - pecas - (despesas - compras)}; // caixa: produtos pelo valor cheio + lucro das OS (a peça já foi paga na hora) − tudo que saiu (contas, dia a dia, adiantamentos, boletos); montagem fica fora // ticket médio: só vendas de produtos (OS fica de fora)
 }
 const delta = (a, b) => { if (!b) return a ? '<small class="up">novo este mês</small>' : '<small>sem movimento</small>'; const p = (a - b) / Math.abs(b) * 100; return '<small class="' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '▲ ' : '▼ ') + Math.abs(p).toFixed(0) + '% vs mesmo período do mês passado</small>'; };
 const nextNum = (col, base) => S[col].reduce((m, x) => Math.max(m, x.num || 0), base) + 1;
@@ -621,7 +622,7 @@ R.painel = () => {
   return '<div class="kpis dia">' +
     '<div class="kpi"><span>Faturamento do dia</span><b class="fig-n">' + brl(d.receita) + '</b>' + vsOntem(d.receita, ontem.receita) + '</div>' +
     '<div class="kpi"><span>Lucro do dia</span><b class="fig-n ' + (d.lucro < 0 ? 'down' : '') + '">' + brl(d.lucro) + '</b><small>despesas do dia ' + brl(d.despCaixa) + '</small></div>' +
-    '<div class="kpi"><span>Total em caixa do dia</span><b class="fig-n ' + (d.caixa < 0 ? 'down' : '') + '">' + brl(d.caixa) + '</b><small>produtos ' + brl(d.vendas) + ' + lucro das OS ' + brl(d.lucroOS) + ' − despesas ' + brl(d.despCaixa) + '</small></div>' +
+    '<div class="kpi"><span>Total em caixa do dia</span><b class="fig-n ' + (d.caixa < 0 ? 'down' : '') + '">' + brl(d.caixa) + '</b><small>produtos ' + brl(d.vendas) + ' + OS recebidas − peças ' + brl(d.lucroOS) + ' − despesas ' + brl(d.despCaixa) + '</small></div>' +
     '<div class="kpi"><span>OS na bancada</span><b class="fig-n">' + abertas.length + '</b><small>' + prontas.length + ' prontas · ' + atras.length + ' atrasadas</small></div>' +
   '</div>' +
   '<div class="card" style="margin-bottom:14px"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Bancada <span class="pill ok">Prontas · ' + prontas.length + '</span>' + (atras.length ? '<span class="pill bad">Atrasadas · ' + atras.length + '</span>' : '') + '<small style="margin-left:auto"><a href="#os" style="color:inherit">ver todas as OS</a></small></h3><div class="list">' +
@@ -660,12 +661,15 @@ function periodoRel() {
 function caixaDetalhe(P) {
   const {a, b} = P, nm = P.nome === 'total' ? 'desde o início' : P.nome;
   const linhas = [], porPag = {}, addPag = (pg, e, s) => { const k = String(pg || '').trim() || 'Não informado'; const K = k.charAt(0).toUpperCase() + k.slice(1).toLowerCase(); porPag[K] = porPag[K] || {e: 0, s: 0}; porPag[K].e += e; porPag[K].s += s; };
-  let vend = 0, nVend = 0, nCanc = 0, osVal = 0, nOS = 0, pec = 0, fre = 0, comp = 0, mont = 0, adiant = 0, nAd = 0, fiado = 0, nFi = 0, aReceber = 0, nAR = 0;
+  let vend = 0, nVend = 0, nCanc = 0, osVal = 0, nOS = 0, pec = 0, fre = 0, comp = 0, mont = 0, adiant = 0, nAd = 0, fiado = 0, nFi = 0, aReceber = 0, nAR = 0, recFi = 0, nRecFi = 0;
   const cats = {};
   S.vendas.forEach(v => { if (v.data < a || v.data >= b) return; if (v.status === 'cancelada') { nCanc++; return; }
     vend += num(v.total); nVend++; addPag(v.pagamento, num(v.total), 0);
     linhas.push({t: v.data, txt: 'Venda #' + v.num + ' · ' + (v.itens || []).map(i => i.qtd + '× ' + i.nome).join(', '), pag: v.pagamento, v: num(v.total)}); });
   S.os.forEach(o => {
+    if (devendoAberto(o)) { fiado += num(o.devendo); nFi++; }
+    if (num(o.devendo) && o.devendoPagoEm >= a && o.devendoPagoEm < b) { recFi += num(o.devendo); nRecFi++; addPag(o.devendoPag, num(o.devendo), 0);
+      linhas.push({t: o.devendoPagoEm, txt: 'Recebido OS #' + o.num + ' · ' + (o.clienteNome || '') + ' pagou o que ficou devendo', pag: o.devendoPag, v: num(o.devendo)}); }
     if (o.status !== 'Entregue' || !o.entregueEm) {
       if (o.status !== 'Cancelada' && num(o.adiantamento) && o.adiantEm >= a && o.adiantEm < b) { adiant += num(o.adiantamento); nAd++; }
       if (o.status !== 'Cancelada' && OS_STATUS.includes(o.status) && num(o.valor)) { aReceber += faltaOS(o); nAR++; }
@@ -673,10 +677,11 @@ function caixaDetalhe(P) {
     }
     if (o.entregueEm < a || o.entregueEm >= b) return;
     const ps = o.pecas || [], c = ps.reduce((s, p) => s + num(p.custo) * (p.qtd || 1), 0), f = ps.reduce((s, p) => s + num(p.frete), 0);
-    osVal += num(o.valor); nOS++; pec += c; fre += f; addPag(o.pagamento, num(o.valor), 0);
-    if (num(o.devendo) && !o.devendoPagoEm) { fiado += num(o.devendo); nFi++; }
+    const dev = num(o.devendo), ad = Math.min(num(o.adiantamento), num(o.valor)), resto = Math.max(0, num(o.valor) - ad - dev), rec = ad + resto;
+    osVal += rec; nOS++; pec += c; fre += f;
+    if (ad) addPag(o.adiantPag, ad, 0); if (resto) addPag(o.pagamento === 'Fiado' ? '' : o.pagamento, resto, 0);
     const tit = 'OS #' + o.num + ' · ' + (o.aparelho || 'Serviço') + (o.clienteNome ? ' · ' + o.clienteNome : '');
-    linhas.push({t: o.entregueEm, txt: tit + ' (serviço)', pag: o.pagamento, v: num(o.valor)});
+    linhas.push({t: o.entregueEm, txt: tit + (dev ? ' (recebido ' + brl(rec) + ' de ' + brl(o.valor) + ' · ficou devendo ' + brl(dev) + ')' : ' (serviço)'), pag: ad && resto ? (o.adiantPag || '') + ' + ' + (o.pagamento || '') : ad ? o.adiantPag : o.pagamento, v: rec});
     if (c) linhas.push({t: o.entregueEm + 1, txt: '   peça da OS #' + o.num + ' · ' + ps.map(p => p.nome).join(', '), v: -c});
     if (f) linhas.push({t: o.entregueEm + 2, txt: '   frete da peça da OS #' + o.num, v: -f}); });
   S.despesas.forEach(d => { if (d.data < a || d.data >= b) return;
@@ -684,10 +689,11 @@ function caixaDetalhe(P) {
     if (ehCompraEstoque(d)) { comp += num(d.valor); return; }
     const k = d.cat || 'Sem categoria'; cats[k] = (cats[k] || 0) + num(d.valor); addPag(d.pagamento, 0, num(d.valor));
     linhas.push({t: d.data, txt: 'Despesa · ' + d.item + (d.funcionario ? ' (' + d.funcionario + ')' : '') + (d.competencia ? ' · conta de ' + competNome(d.competencia) : ''), pag: d.pagamento, v: -num(d.valor)}); });
-  const desp = Object.values(cats).reduce((s, v) => s + v, 0), caixa = vend + osVal - pec - fre - desp;
+  const desp = Object.values(cats).reduce((s, v) => s + v, 0), caixa = vend + osVal + recFi - pec - fre - desp;
   const L = (n, v, cls, sub) => '<tr class="' + (cls || '') + '"><td>' + n + (sub ? '<div class="muted" style="font-size:12.5px">' + sub + '</div>' : '') + '</td><td class="n ' + (v < 0 ? 'down' : '') + '">' + (v < 0 ? '− ' + brl(-v) : brl(v)) + '</td></tr>';
   const conta = L('(+) Vendas de produtos', vend, '', nVend + ' venda' + (nVend === 1 ? '' : 's') + ', valor cheio' + (nCanc ? ' · ' + nCanc + ' cancelada' + (nCanc === 1 ? '' : 's') + ' fora' : '')) +
-    L('(+) Serviços de OS entregues', osVal, '', nOS + ' OS entregue' + (nOS === 1 ? '' : 's') + ' no período') +
+    L('(+) Serviços de OS entregues', osVal, '', nOS + ' OS entregue' + (nOS === 1 ? '' : 's') + ' no período · só o que foi pago (adiantamento + o que pagou na entrega)') +
+    (recFi ? L('(+) Recebido de quem ficou devendo', recFi, '', nRecFi + ' pagamento' + (nRecFi === 1 ? '' : 's')) : '') +
     L('(−) Peças usadas nas OS', -pec) + L('(−) Fretes das peças', -fre) +
     Object.entries(cats).sort((x, y) => y[1] - x[1]).map(([k, v]) => L('(−) Despesa: ' + esc(k), -v)).join('') +
     L('<b>= Total em caixa</b>', caixa, 'sum');
@@ -695,7 +701,7 @@ function caixaDetalhe(P) {
     comp ? ['Compras de produto para o estoque', comp, 'não sai do caixa por enquanto'] : null,
     mont ? ['Gastos da montagem', mont, 'investimento, fica no Retorno da montagem'] : null,
     adiant ? ['Adiantamentos de OS ainda não entregues', adiant, nAd + ' OS · o dinheiro já entrou, mas só conta no caixa quando a OS for marcada como Entregue'] : null,
-    fiado ? ['OS entregues que ficaram devendo', fiado, nFi + ' OS · este valor ESTÁ contado no caixa, mas ainda não foi pago'] : null,
+    fiado ? ['Clientes devendo (a receber)', fiado, nFi + ' OS · entra no caixa quando você tocar em Recebi (Painel › Contas a receber)'] : null,
     aReceber ? ['OS abertas (na bancada) a receber', aReceber, nAR + ' OS · entra no caixa quando for entregue'] : null
   ].filter(Boolean);
   const pags = Object.entries(porPag).sort((x, y) => (y[1].e - y[1].s) - (x[1].e - x[1].s));
@@ -722,7 +728,7 @@ function topoRelatorio() {
   '<div class="kpis">' +
     '<div class="kpi"><span>Faturamento ' + nm + '</span><b class="fig-n">' + brl(m.receita) + '</b>' + dl(m.receita, p && p.receita) + '</div>' +
     '<div class="kpi"><span>Lucro ' + nm + '</span><b class="fig-n ' + (m.lucro < 0 ? 'down' : '') + '">' + brl(m.lucro) + '</b>' + dl(m.lucro, p && p.lucro) + '</div>' +
-    '<div class="kpi"><span>Total em caixa ' + nm + '</span><b class="fig-n ' + (m.caixa < 0 ? 'down' : '') + '">' + brl(m.caixa) + '</b><small>produtos ' + brl(m.vendas) + ' + lucro das OS ' + brl(m.lucroOS) + ' − despesas ' + brl(m.despCaixa) + ' (sem montagem e sem compras de estoque)</small></div>' +
+    '<div class="kpi"><span>Total em caixa ' + nm + '</span><b class="fig-n ' + (m.caixa < 0 ? 'down' : '') + '">' + brl(m.caixa) + '</b><small>produtos ' + brl(m.vendas) + ' + OS recebidas − peças ' + brl(m.lucroOS) + ' − despesas ' + brl(m.despCaixa) + ' (sem montagem e sem compras de estoque)</small></div>' +
     '<div class="kpi"><span>Ticket médio ' + nm + '</span><b class="fig-n">' + brl(m.ticket) + '</b><small>' + m.nvend + ' venda' + (m.nvend === 1 ? '' : 's') + ' de produto · sem OS</small></div>' +
   '</div>' + caixaDetalhe(P) +
   '<div class="cols" style="margin-top:14px"><div class="card"><h3>Entradas e despesas, últimos 30 dias <small>por dia</small></h3><div class="fig"><svg id="chartSvg" data-dias="30" role="img" aria-label="Gráfico diário de entradas e despesas"></svg></div><div class="legend"><span><i style="background:var(--brand2)"></i>Vendas e serviços</span><span><i style="background:var(--coral)"></i>Despesas do dia a dia</span></div></div>' + retornoMontagem() + '</div>';
@@ -979,7 +985,7 @@ R.relatorios = () => {
   '<div class="cols"><div class="card"><h3>Resultado de ' + nomeMes + '</h3><div class="tbl-wrap" style="border:0"><table class="dre"><tbody>' +
     line('Vendas de produtos', r.vendas) + line('Serviços entregues (OS)', r.servicos) + line('Receita total', r.receita, 'sum') + line('(−) Custo dos produtos vendidos', -r.cmv) + line('(−) Custo das peças usadas', -r.pecasSo) + line('(−) Fretes das peças', -r.fretes) + line('Lucro bruto', r.bruto, 'sum') + line('(−) Despesas (dia a dia, contas do mês e boletos)', -r.despCaixa) + line('Lucro líquido', r.lucro, 'sum') +
     (r.compras ? '<tr><td class="muted">Compras para o estoque (fora do lucro: o custo entra quando o produto é vendido)</td><td class="n muted">' + brl(r.compras) + '</td></tr>' : '') +
-    '<tr><td class="muted">Total em caixa (produtos + lucro das OS − despesas)</td><td class="n muted">' + brl(r.caixa) + '</td></tr>' +
+    '<tr><td class="muted">Total em caixa (produtos + OS recebidas − peças − despesas)</td><td class="n muted">' + brl(r.caixa) + '</td></tr>' +
     '<tr><td class="muted">Margem líquida</td><td class="n muted">' + (r.receita ? (r.lucro / r.receita * 100).toFixed(1) : '0') + '%</td></tr><tr><td class="muted">Atendimentos · ticket médio das vendas (sem OS)</td><td class="n muted">' + r.atend + ' · ' + brl(r.ticket) + '</td></tr>' +
   '</tbody></table></div><p class="muted" style="font-size:13px;margin:8px 0 0">Gastos da montagem ficam fora do lucro mensal: eles aparecem no Retorno da montagem, no Painel.</p></div>' +
   '<div class="card"><h3>Últimos 6 meses <small>receita x saídas</small></h3><div class="bars">' + meses.map(([n, m]) => { const s = m.despCaixa + m.cmv + m.pecas; return '<div class="bar"><span style="background:none;height:auto;overflow:visible">' + n + '</span><span style="display:grid;gap:3px;height:auto;background:none"><span style="height:9px"><b style="width:' + (m.receita / mx * 100) + '%"></b></span><span style="height:9px"><b style="width:' + (s / mx * 100) + '%;background:var(--coral)"></b></span></span><em class="' + (m.lucro < 0 ? 'down' : 'up') + '">' + brl(m.lucro) + '</em></div>'; }).join('') + '</div><div class="legend"><span><i style="background:var(--brand2)"></i>Receita</span><span><i style="background:var(--coral)"></i>Custos e despesas</span><span>à direita: lucro</span></div></div></div>' +
@@ -1212,7 +1218,7 @@ function desenharOS(semFoco) {
   const o = edit;
   const pecasCusto = o.pecas.reduce((s, p) => s + num(p.custo) * p.qtd + num(p.frete), 0);
   const prazo = o.prazo ? dkey(o.prazo) : '';
-  abrir('<div class="savebar"><button class="btn pri" type="submit" form="osForm">Salvar</button>' + (o.status !== 'Entregue' ? '<button class="btn" type="button" data-act="os-entregar">Finalizado e entregue</button>' : '') + '<button class="x" type="button" data-act="fechar" aria-label="Fechar" style="margin-left:auto">✕</button></div><header><h2>' + (o._novo ? 'Nova OS' : 'OS') + ' #' + o.num + '</h2></header>' + '<form class="grid" data-form="os" id="osForm">' +
+  abrir('<div class="savebar"><button class="btn pri" type="submit" form="osForm">Salvar</button>' + (o.status !== 'Entregue' ? '<button class="btn" type="button" data-act="os-entregar">Finalizado e entregue</button><button class="btn dan" type="button" data-act="os-entregar-devendo" title="Cliente levou o aparelho e pagou só uma parte">Entregue, ficou devendo</button>' : '') + '<button class="x" type="button" data-act="fechar" aria-label="Fechar" style="margin-left:auto">✕</button></div><header><h2>' + (o._novo ? 'Nova OS' : 'OS') + ' #' + o.num + '</h2></header>' + '<form class="grid" data-form="os" id="osForm">' +
     '<div class="f2"><label>Cliente<input name="clienteNome" list="cliList" required value="' + esc(o.clienteNome) + '"></label><label>Telefone<input name="tel" inputmode="tel" value="' + esc(o.tel || '') + '"></label></div><datalist id="cliList">' + S.clientes.map(c => '<option value="' + esc(c.nome) + '">').join('') + '</datalist>' +
     '<div class="f2"><label>Aparelho<input name="aparelho" required placeholder="Ex.: iPhone 11" value="' + esc(o.aparelho) + '"></label><label>Senha / padrão<input name="senha" value="' + esc(o.senha || '') + '"></label></div>' +
     servicosHTML(o.defeito) +
@@ -1739,6 +1745,12 @@ document.addEventListener('click', async e => {
     case 'pel-troca': return modalTroca();
     case 'cart-tirar': cart.splice(+el.dataset.k, 1); return schedule();
     case 'os-entregar': return salvarOS(true);
+    case 'os-entregar-devendo': { lerOSForm(); const o = edit; if (!o) return;
+      if (!o.clienteNome || !o.aparelho) return toast('Preencha cliente e aparelho.');
+      if (!o.defeito) return toast('Escolha o serviço a ser executado (ou marque Outros e escreva).');
+      if (!num(o.valor)) return toast('Coloque o valor do serviço.');
+      if (!faltaOS(o)) return toast('Essa OS já está toda paga: use Finalizado e entregue.');
+      return modalDevendo(o, 'os-final-pag'); }
     case 'os-whats': { lerOSForm(); const o = edit; const st = o.status === 'Pronta' ? 'está pronto para retirada' : o.status === 'Entregue' ? 'foi entregue. Obrigado pela confiança' : 'está com a situação: ' + o.status; return copiar('Olá, ' + o.clienteNome.split(' ')[0] + '! Aqui é da ' + cfg().nome + '. Seu ' + o.aparelho + ' (OS #' + o.num + ') ' + st + '.' + (num(o.valor) ? ' Valor: ' + brl(o.valor) + '.' + (num(o.adiantamento) && o.status !== 'Entregue' ? ' Já pago: ' + brl(o.adiantamento) + '. Falta: ' + brl(faltaOS(o)) + '.' : '') : ''), 'Mensagem copiada: cole no WhatsApp do cliente.'); }
     case 'os-del': { const r = S.os.find(x => x.id === edit.id); if (r && await confirmar('Excluir a OS #' + r.num + '? As peças dela não voltam ao estoque automaticamente.', 'Excluir')) apagar('os', r, 'OS #' + r.num); return; }
     case 'prod-novo': return modalProduto(null);
